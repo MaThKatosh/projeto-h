@@ -57,7 +57,7 @@ function Sheet({
 }) {
   const missing = missingFnrh(g);
   return (
-    <section className="card break-after-page p-6 text-sm print:break-after-page">
+    <section className="card break-after-page p-4 sm:p-6 text-sm print:break-after-page">
       <header className="mb-4 flex items-start justify-between border-b border-zinc-300 pb-3">
         <div>
           <div className="text-xs tracking-wide text-zinc-500 uppercase">{hotel}</div>
@@ -133,9 +133,9 @@ function Group({ title, children }: { title: string; children: React.ReactNode }
 
 function F({ label, value, wide }: { label: string; value: string | null | undefined; wide?: boolean }) {
   return (
-    <div className={wide ? "col-span-2" : ""}>
+    <div className={`min-w-0 ${wide ? "col-span-2" : ""}`}>
       <div className="text-[10px] text-zinc-500">{label}</div>
-      <div className="min-h-5 border-b border-dotted border-zinc-300 font-medium">{value || " "}</div>
+      <div className="min-h-5 border-b border-dotted border-zinc-300 font-medium break-words">{value || " "}</div>
     </div>
   );
 }

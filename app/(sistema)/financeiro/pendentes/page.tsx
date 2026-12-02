@@ -23,7 +23,7 @@ export default async function PendentesPage({ searchParams }: { searchParams: Pr
   const total = open.reduce((s, p) => s + p.remainingCents, 0);
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <Link href="/financeiro" className="text-sm text-blue-700 underline">{tr("← Financeiro")}</Link>

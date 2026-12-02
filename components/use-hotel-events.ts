@@ -27,10 +27,12 @@ export function useHotelEvents(
     let wasDown = false;
     let retry: ReturnType<typeof setTimeout> | undefined;
     let stopped = false;
+    let up = false;
 
     const open = () => {
       source = new EventSource("/api/eventos");
       source.addEventListener("ready", () => {
+        up = true;
         setConnected(true);
         if (wasDown) reconnectRef.current?.();
         wasDown = false;
@@ -45,6 +47,7 @@ export function useHotelEvents(
         });
       }
       source.onerror = () => {
+        up = false;
         setConnected(false);
         wasDown = true;
         // Sessão expirada (401) faz o navegador desistir: tentamos de novo
@@ -56,9 +59,21 @@ export function useHotelEvents(
     };
 
     open();
+    // Plano B: há redes e túneis que não deixam passar avisos ao vivo. Sem eles,
+    // a tela se atualiza sozinha de tempos em tempos (só se estiver à vista).
+    const poll = setInterval(() => {
+      if (up || document.visibilityState !== "visible") return;
+      // Sem rede nenhuma não tenta: o Next recarregaria a página inteira e
+      // apagaria o que a pessoa está digitando.
+      fetch("/api/saude", { cache: "no-store" }).then(
+        (r) => r.ok && !up && !stopped && reconnectRef.current?.(),
+        () => undefined
+      );
+    }, 10_000);
     return () => {
       stopped = true;
       clearTimeout(retry);
+      clearInterval(poll);
       source?.close();
     };
   }, []);

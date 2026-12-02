@@ -10,6 +10,7 @@ import { getBusinessDate } from "@/lib/hotel-date";
 import { centsToInput, formatBRL } from "@/lib/money";
 import { SOURCES, SOURCE_LABEL, type Source } from "@/lib/reservations/rules";
 import { availability, cancelReservation, createReservation, updateReservation } from "@/lib/reservations/service";
+import { parseSiteReservation } from "@/lib/integrations/site";
 import { guessRoomType, type ExternalReservation, type ParsedRow } from "@/lib/integrations/parse";
 
 // ================================================================
@@ -18,7 +19,7 @@ import { guessRoomType, type ExternalReservation, type ParsedRow } from "@/lib/i
 
 export type ImportAction = "criar" | "alterar" | "cancelar" | "ignorar" | "erro";
 
-export type ImportOptions = { breakfast: boolean; chargeIss: boolean; issPercent: number };
+export type ImportOptions = { breakfast: boolean; chargeIss: boolean; issIncluded?: boolean; issPercent: number };
 
 export type PlanRow = {
   line: number;
@@ -49,6 +50,7 @@ const existingSelect = {
   children: true,
   breakfast: true,
   chargeIss: true,
+  issIncluded: true,
   issBasisPoints: true,
   ratePlanId: true,
   notes: true,
@@ -164,6 +166,8 @@ export async function applyExternal(
   roomTypeId: string | null,
   opts: ImportOptions
 ): Promise<{ action: ImportAction; reason: string | null; reservationId?: string; number?: number }> {
+  // O mesmo código chegando duas vezes ao mesmo tempo: um de cada vez.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`externo:${source}:${r.externalCode}`}))`;
   const today = await getBusinessDate(db);
   const d = await decide(db, source, r, roomTypeId, today);
   roomTypeId ??= d.existing?.roomTypeId ?? null;
@@ -185,6 +189,7 @@ export async function applyExternal(
       daily: centsToInput(d.dailyCents),
       breakfast: opts.breakfast,
       chargeIss: opts.chargeIss,
+      issIncluded: opts.issIncluded ?? false,
       issPercent: opts.issPercent,
       source,
       externalCode: r.externalCode,
@@ -209,6 +214,7 @@ export async function applyExternal(
       daily: centsToInput(d.dailyCents),
       breakfast: e.breakfast,
       chargeIss: e.chargeIss,
+      issIncluded: e.issIncluded,
       issPercent: e.issBasisPoints / 100,
       source,
       externalCode: e.externalCode ?? r.externalCode,
@@ -244,35 +250,38 @@ export async function integrationActor(db: Db): Promise<SessionUser> {
   return systemActor(db, INTEGRATION_USERNAME);
 }
 
-const TOKEN_KEY = "integrationToken";
+// Duas chaves: a do channel manager e a do site do próprio hotel (cada uma
+// pode ser trocada ou desligada sem mexer na outra).
+export type TokenKind = "channel" | "site";
+const TOKEN_KEYS: Record<TokenKind, string> = { channel: "integrationToken", site: "siteToken" };
 const sha = (s: string) => createHash("sha256").update(s).digest("hex");
 
 export type TokenInfo = { createdAt: string; last4: string } | null;
 
-export async function tokenInfo(db: Db): Promise<TokenInfo> {
-  const s = await db.setting.findUnique({ where: { key: TOKEN_KEY } });
+export async function tokenInfo(db: Db, kind: TokenKind = "channel"): Promise<TokenInfo> {
+  const s = await db.setting.findUnique({ where: { key: TOKEN_KEYS[kind] } });
   const v = s?.value as { hash?: string; createdAt?: string; last4?: string } | undefined;
   return v?.hash ? { createdAt: v.createdAt ?? "", last4: v.last4 ?? "" } : null;
 }
 
 // Gera uma chave nova (a antiga deixa de valer). Só é mostrada uma vez.
-export async function rotateToken(db: Db, actor: SessionUser): Promise<string> {
+export async function rotateToken(db: Db, actor: SessionUser, kind: TokenKind = "channel"): Promise<string> {
   const token = `hotel_${randomBytes(24).toString("base64url")}`;
   const value = { hash: sha(token), createdAt: new Date().toISOString(), last4: token.slice(-4) };
-  await db.setting.upsert({ where: { key: TOKEN_KEY }, update: { value }, create: { key: TOKEN_KEY, value } });
-  await audit(db, "integration.token", { userId: actor.id });
+  await db.setting.upsert({ where: { key: TOKEN_KEYS[kind] }, update: { value }, create: { key: TOKEN_KEYS[kind], value } });
+  await audit(db, "integration.token", { userId: actor.id, metadata: { kind } });
   return token;
 }
 
-export async function revokeToken(db: Db, actor: SessionUser) {
-  await db.setting.deleteMany({ where: { key: TOKEN_KEY } });
+export async function revokeToken(db: Db, actor: SessionUser, kind: TokenKind = "channel") {
+  await db.setting.deleteMany({ where: { key: TOKEN_KEYS[kind] } });
   await audit(db, "integration.token.revoked", { userId: actor.id });
 }
 
-export async function checkToken(db: Db, header: string | null): Promise<boolean> {
+export async function checkToken(db: Db, header: string | null, kind: TokenKind = "channel"): Promise<boolean> {
   const token = header?.match(/^Bearer\s+(.+)$/i)?.[1]?.trim();
   if (!token) return false;
-  const s = await db.setting.findUnique({ where: { key: TOKEN_KEY } });
+  const s = await db.setting.findUnique({ where: { key: TOKEN_KEYS[kind] } });
   const hash = (s?.value as { hash?: string } | undefined)?.hash;
   if (!hash) return false;
   const a = Buffer.from(sha(token));
@@ -302,6 +311,7 @@ export const apiReservationSchema = z
     totalCents: z.coerce.number().int().min(0).optional(),
     breakfast: z.boolean().default(false),
     chargeIss: z.boolean().default(false),
+    issIncluded: z.boolean().default(false),
     issPercent: z.coerce.number().min(0).max(20).default(5),
     notes: z.string().trim().max(1000).optional(),
   })
@@ -330,9 +340,58 @@ export async function applyApiReservation(db: Db, input: unknown) {
     rooms: 1,
     notes: p.notes ?? null,
   };
-  const result = await applyExternal(db, actor, p.source, r, roomTypeId, { breakfast: p.breakfast, chargeIss: p.chargeIss, issPercent: p.issPercent });
+  const result = await applyExternal(db, actor, p.source, r, roomTypeId, { breakfast: p.breakfast, chargeIss: p.chargeIss, issIncluded: p.issIncluded, issPercent: p.issPercent });
   const ok = result.action !== "erro";
   return { ok, status: ok ? 200 : 409, ...result };
+}
+
+// ---------------------------------------------------------------- site do hotel
+
+// O que o site mandou (formulário, webhook ou JSON) vira reserva SITE.
+export async function applySiteReservation(db: Db, body: unknown) {
+  const parsed = parseSiteReservation(body);
+  if (parsed.error !== undefined) {
+    await logSite(db, { name: "", checkIn: "", checkOut: "", roomType: "", action: "erro", reason: parsed.error });
+    return { ok: false as const, status: 400, action: "erro" as ImportAction, reason: parsed.error };
+  }
+  const r = parsed.data;
+  const types = await db.roomType.findMany({ select: { id: true, name: true } });
+  const roomTypeId = types.find((t) => t.id === r.roomTypeLabel)?.id ?? resolveType(r.roomTypeLabel, await savedTypeMap(db, "SITE"), types);
+  // Café e ISS: como na tarifa mais barata desse tipo. Total vindo do site é
+  // o preço final anunciado: o ISS fica dentro dele.
+  const price = roomTypeId
+    ? await db.ratePrice.findFirst({
+        where: { roomTypeId, ratePlan: { active: true } },
+        orderBy: { dailyCents: "asc" },
+        select: { ratePlan: { select: { includesBreakfast: true, chargeIss: true, issIncluded: true, issBasisPoints: true } } },
+      })
+    : null;
+  const plan = price?.ratePlan;
+  const result = await applyExternal(db, await integrationActor(db), "SITE", r, roomTypeId, {
+    breakfast: plan?.includesBreakfast ?? false,
+    chargeIss: plan?.chargeIss ?? false,
+    issIncluded: r.totalCents ? true : (plan?.issIncluded ?? false),
+    issPercent: (plan?.issBasisPoints ?? 500) / 100,
+  });
+  const reason = result.reason === "escolha o tipo de quarto" ? `tipo de quarto não reconhecido: "${r.roomTypeLabel || "(vazio)"}"` : result.reason;
+  await logSite(db, { name: r.guestName, checkIn: r.checkIn, checkOut: r.checkOut, roomType: r.roomTypeLabel, action: result.action, reason, reservationId: result.reservationId, number: result.number });
+  const ok = result.action !== "erro";
+  return { ok, status: ok ? 200 : 409, ...result, reason, externalCode: r.externalCode };
+}
+
+// Últimas chegadas do site: o dono vê se está funcionando e o que não entrou.
+export type SiteLogRow = { at: string; name: string; checkIn: string; checkOut: string; roomType: string; action: ImportAction; reason: string | null; reservationId?: string; number?: number };
+const SITE_LOG_KEY = "siteLog";
+
+export async function siteLog(db: Db): Promise<SiteLogRow[]> {
+  const s = await db.setting.findUnique({ where: { key: SITE_LOG_KEY } });
+  return Array.isArray(s?.value) ? (s.value as SiteLogRow[]) : [];
+}
+
+async function logSite(db: Db, row: Omit<SiteLogRow, "at">) {
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext('site-log'))`;
+  const value = [{ at: new Date().toISOString(), ...row }, ...(await siteLog(db))].slice(0, 20);
+  await db.setting.upsert({ where: { key: SITE_LOG_KEY }, update: { value }, create: { key: SITE_LOG_KEY, value } });
 }
 
 // Disponibilidade por tipo e noite (para o channel manager fechar vendas).

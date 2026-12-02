@@ -1,4 +1,5 @@
 import type { Db } from "@/lib/db-types";
+import { lockComanda, STALE_BALANCE } from "@/lib/locks";
 import type { Failure, SessionUser } from "@/lib/auth/service";
 import { fieldErrors } from "@/lib/auth/validation";
 import { audit } from "@/lib/audit";
@@ -15,6 +16,7 @@ import {
   openComandaSchema,
   orderSchema,
   posPaymentSchema,
+  posRefundSchema,
   reasonSchema,
   tableSchema,
   type ItemStatus,
@@ -82,7 +84,7 @@ const comandaSelect = {
       createdBy: { select: { fullName: true } },
     },
   },
-  payments: { orderBy: { createdAt: "asc" as const }, select: { id: true, method: true, amountCents: true, reference: true, cardBrand: true, createdAt: true } },
+  payments: { orderBy: { createdAt: "asc" as const }, select: { id: true, method: true, amountCents: true, reference: true, cardBrand: true, refundReason: true, createdAt: true } },
 } as const;
 
 type ComandaRow = NonNullable<Awaited<ReturnType<typeof findComanda>>>;
@@ -198,6 +200,7 @@ export async function kitchenQueue(db: Db) {
 // ----------------------------------------------------------------
 
 async function openOnly(db: Db, id: string) {
+  await lockComanda(db, id);
   const c = await db.comanda.findUnique({ where: { id }, select: { status: true } });
   if (!c) return "Comanda não encontrada.";
   return c.status === "ABERTA" ? null : "Esta comanda já foi encerrada.";
@@ -301,6 +304,8 @@ export async function addItems(db: Db, actor: SessionUser, comandaId: string, in
 export async function setItemStatus(db: Db, actor: SessionUser, itemId: string, status: "PRONTO" | "ENTREGUE"): Promise<Result> {
   const no = denied(actor, status === "PRONTO" ? "kitchen.view" : "restaurant.use");
   if (no) return no;
+  const owner = await db.comandaItem.findUnique({ where: { id: itemId }, select: { comandaId: true } });
+  if (owner) await lockComanda(db, owner.comandaId);
   const item = await db.comandaItem.findUnique({ where: { id: itemId }, select: { status: true, comanda: { select: { status: true } } } });
   if (!item || item.comanda.status !== "ABERTA") return { ok: false, error: "Item não encontrado ou comanda encerrada." };
   const allowed = status === "PRONTO" ? item.status === "PENDENTE" : item.status === "PENDENTE" || item.status === "PRONTO";
@@ -315,6 +320,8 @@ export async function setItemStatus(db: Db, actor: SessionUser, itemId: string, 
 export async function cancelItem(db: Db, actor: SessionUser, itemId: string, reason: unknown): Promise<Result> {
   const parsed = reasonSchema.safeParse(reason);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  const owner = await db.comandaItem.findUnique({ where: { id: itemId }, select: { comandaId: true } });
+  if (owner) await lockComanda(db, owner.comandaId);
   const item = await db.comandaItem.findUnique({
     where: { id: itemId },
     select: { status: true, name: true, comandaId: true, comanda: { select: { status: true } } },
@@ -336,9 +343,11 @@ export async function addPosPayment(db: Db, actor: SessionUser, comandaId: strin
   if (!parsed.success) return { ok: false, error: "Revise os campos.", fieldErrors: fieldErrors(parsed.error) };
   const choice = await checkPaymentChoice(db, parsed.data.method, parsed.data.cardBrand);
   if (choice) return { ok: false, error: choice };
+  await lockComanda(db, comandaId);
   const c = await findComanda(db, comandaId);
   if (!c || c.status !== "ABERTA") return { ok: false, error: "Comanda encerrada." };
   const { remaining } = toView(c).totals;
+  if (parsed.data.expectedBalance !== undefined && parsed.data.expectedBalance !== remaining) return { ok: false, error: STALE_BALANCE };
   if (parsed.data.amount > remaining) {
     return { ok: false, error: `Falta pagar ${formatBRL(remaining)}. Registre só esse valor; o troco aparece na tela.` };
   }
@@ -357,15 +366,48 @@ export async function addPosPayment(db: Db, actor: SessionUser, comandaId: strin
   return { ok: true };
 }
 
+// Devolver ao cliente o que ele pagou a mais (item cancelado depois de pago).
+export async function refundPos(db: Db, actor: SessionUser, comandaId: string, input: unknown): Promise<Result> {
+  const no = denied(actor, "restaurant.cancel");
+  if (no) return { ok: false, error: "Só gerente ou administrador faz devolução." };
+  const parsed = posRefundSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message, fieldErrors: fieldErrors(parsed.error) };
+  const { method, amount, cardBrand, reason } = parsed.data;
+  const choice = await checkPaymentChoice(db, method, cardBrand);
+  if (choice) return { ok: false, error: choice };
+  await lockComanda(db, comandaId);
+  const c = await findComanda(db, comandaId);
+  if (!c || c.status !== "ABERTA") return { ok: false, error: "Comanda encerrada." };
+  const credit = -toView(c).totals.remaining;
+  if (amount > credit) {
+    return { ok: false, error: credit > 0 ? `O cliente tem só ${formatBRL(credit)} a receber de volta.` : "Não há nada a devolver nesta comanda." };
+  }
+  await db.posPayment.create({
+    data: {
+      comandaId,
+      method,
+      amountCents: -amount,
+      cardBrand: method === "CREDITO" || method === "DEBITO" ? cardBrand : null,
+      refundReason: reason,
+      businessDate: fromDateStr(await getBusinessDate(db)),
+      createdById: actor.id,
+    },
+  });
+  await audit(db, "comanda.refund", { userId: actor.id, metadata: { comandaId, method, amount, reason } });
+  return { ok: true };
+}
+
 // Fechar pago: tudo recebido no restaurante.
 export async function closePaid(db: Db, actor: SessionUser, comandaId: string): Promise<Result> {
   const no = denied(actor, "restaurant.use");
   if (no) return no;
+  await lockComanda(db, comandaId);
   const c = await findComanda(db, comandaId);
   if (!c || c.status !== "ABERTA") return { ok: false, error: "Comanda encerrada." };
   const t = toView(c).totals;
   if (t.total === 0) return { ok: false, error: "Comanda sem itens: cancele em vez de fechar." };
   if (t.remaining > 0) return { ok: false, error: `Ainda falta receber ${formatBRL(t.remaining)}.` };
+  if (t.remaining < 0) return { ok: false, error: `O cliente pagou ${formatBRL(-t.remaining)} a mais. Faça a devolução antes de fechar.` };
   await db.comanda.update({
     where: { id: comandaId },
     data: { status: "FECHADA", settlement: "PAGO", totalCents: t.total, closedAt: new Date(), closedById: actor.id },
@@ -377,6 +419,7 @@ export async function closePaid(db: Db, actor: SessionUser, comandaId: string): 
 export async function closeToRoom(db: Db, actor: SessionUser, comandaId: string, reservationId: string): Promise<Result> {
   const no = denied(actor, "restaurant.use");
   if (no) return no;
+  await lockComanda(db, comandaId);
   const c = await findComanda(db, comandaId);
   if (!c || c.status !== "ABERTA") return { ok: false, error: "Comanda encerrada." };
   const v = toView(c);
@@ -406,10 +449,11 @@ export async function closeToRoom(db: Db, actor: SessionUser, comandaId: string,
 export async function cancelComanda(db: Db, actor: SessionUser, comandaId: string, reason: unknown): Promise<Result> {
   const parsed = reasonSchema.safeParse(reason);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  await lockComanda(db, comandaId);
   const c = await findComanda(db, comandaId);
   if (!c || c.status !== "ABERTA") return { ok: false, error: "Comanda encerrada." };
   const v = toView(c);
-  if (v.payments.length > 0) return { ok: false, error: "Esta comanda tem pagamento registrado: não pode ser cancelada." };
+  if (v.totals.paid !== 0) return { ok: false, error: `Esta comanda tem ${formatBRL(v.totals.paid)} pago. Cancele os itens e faça a devolução antes de cancelar.` };
   const hasItems = v.items.some((i) => i.status !== "CANCELADO");
   const no = denied(actor, hasItems ? "restaurant.cancel" : "restaurant.use");
   if (no) return { ok: false, error: "Comanda com itens: só gerente ou administrador cancela." };

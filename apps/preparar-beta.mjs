@@ -21,9 +21,9 @@ writeFileSync(
 
 const tauri = "apps/desktop/src-tauri/tauri.conf.json";
 const t = JSON.parse(readFileSync(tauri, "utf8"));
-t.productName = "Sistema do Hotel (Beta)";
+t.productName = "SHM Hotel (Beta)";
 t.identifier = "br.com.projetoh.hotel.beta";
-t.app.windows[0].title = "Sistema do Hotel (Beta)";
+t.app.windows[0].title = "SHM Hotel (Beta)";
 writeFileSync(tauri, JSON.stringify(t, null, 2));
 
 const cap = "apps/mobile/capacitor.config.json";

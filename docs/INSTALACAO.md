@@ -32,7 +32,7 @@ com cabo de rede e **IP fixo** (peça ao técnico de rede para reservar o IP no 
    - **Anote a senha do admin** que aparece (só aparece uma vez).
 4. Libere o firewall do Windows para os outros aparelhos (PowerShell **como administrador**):
    ```
-   New-NetFirewallRule -DisplayName "Sistema do Hotel" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
+   New-NetFirewallRule -DisplayName "SHM Hotel" -Direction Inbound -Protocol TCP -LocalPort 80,443 -Action Allow
    ```
 5. Nas **Opções de energia** do Windows: suspensão = **Nunca**.
 6. Instale o certificado em cada aparelho (seção 3) e abra `https://192.168.0.10`.
@@ -73,7 +73,7 @@ Pronto: o cadeado aparece e o navegador não reclama mais.
 ## 4. Instalar como app
 
 - **Computador (Chrome ou Edge):** abra o sistema → ícone de instalar na barra de
-  endereço (ou menu ⋮ → *Instalar Sistema do Hotel*). Ganha ícone e janela própria.
+  endereço (ou menu ⋮ → *Instalar SHM Hotel*). Ganha ícone e janela própria.
 - **Android (Chrome):** menu ⋮ → *Instalar app* / *Adicionar à tela inicial*.
 - **iPhone (Safari):** botão Compartilhar → **Adicionar à Tela de Início**.
 - **Instaladores nativos** (opcional): veja `docs/FASE-7.md` → "Apps nativos".

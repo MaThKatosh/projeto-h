@@ -1,0 +1,79 @@
+{
+  "name": "sistema-do-hotel",
+  "productName": "SHM Hotel",
+  "private": true,
+  "version": "1.2.1",
+  "description": "SHM Hotel: Sistema Hoteleiro Multiplataforma",
+  "author": "SHM Hotel",
+  "main": "src/boot.js",
+  "scripts": {
+    "montar": "node pacote.mjs --so-chave && node montar.mjs",
+    "iniciar": "electron .",
+    "atualizacao": "npm run montar && node pacote.mjs",
+    "instalador": "npm run montar && electron-builder --win nsis && node pacote.mjs"
+  },
+  "build": {
+    "appId": "br.com.projetoh.programa",
+    "productName": "SHM Hotel",
+    "directories": {
+      "output": "saida",
+      "buildResources": "recursos"
+    },
+    "files": [
+      "src/**",
+      "!src/preparar.ts",
+      "telas/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "montado/servidor",
+        "to": "servidor",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "montado/servidor/node_modules",
+        "to": "servidor/node_modules",
+        "filter": [
+          "**/*"
+        ]
+      },
+      {
+        "from": "montado/banco",
+        "to": "banco",
+        "filter": [
+          "**/*"
+        ]
+      }
+    ],
+    "electronLanguages": [
+      "pt-BR",
+      "en-US",
+      "es"
+    ],
+    "win": {
+      "target": "nsis",
+      "icon": "../mobile/assets/icon.png",
+      "executableName": "Sistema do Hotel"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": true,
+      "allowToChangeInstallationDirectory": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "SHM Hotel",
+      "language": "1046",
+      "deleteAppDataOnUninstall": false,
+      "artifactName": "SHM-Hotel-Instalador-${version}.exe"
+    }
+  },
+  "devDependencies": {
+    "@embedded-postgres/windows-x64": "17.12.0-beta.19",
+    "electron": "^45.6.0",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2"
+  },
+  "minInstalador": "1.2.0"
+}

@@ -74,8 +74,23 @@ export const HELP: HelpTopic[] = [
       "Na reserva, a Conta mostra cobranças (diárias, ISS, garagem, frigobar, restaurante) e pagamentos.",
       "💵 Receber pagamento: escolha a forma (e a bandeira no cartão). Nunca digite o número do cartão — só o NSU.",
       "+ Lançar cobrança para extras (lavanderia, danos...).",
+      "🖨 Comprovante: imprime o que foi cobrado e pago até agora, para dar ao hóspede. É provisório e não substitui a nota fiscal.",
       "Lançou errado? O gerente usa \"estornar\" com o motivo (nada é apagado, fica registrado).",
     ],
+  },
+  {
+    id: "empresas",
+    icon: "🏢",
+    title: "Faturar para empresas",
+    roles: FRONT,
+    steps: [
+      "O gerente cadastra a empresa em Financeiro → Empresas e faturas (CNPJ, prazo e limite).",
+      "Na reserva, escolha a empresa em \"Empresa que paga\" (opcional).",
+      "Na conta ou no check-out, use 🏢 Faturar para empresa e marque o que ela paga. O resto é do hóspede.",
+      "Depois do check-out, o gerente abre a empresa, marca as estadias e emite a fatura (dá para juntar várias).",
+      "Quando a empresa pagar, abra a fatura e use 💵 Receber. Entra no borderô do dia.",
+    ],
+    tip: "A fatura não é nota fiscal nem boleto.",
   },
   {
     id: "checkout",

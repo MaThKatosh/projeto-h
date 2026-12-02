@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -18,6 +19,7 @@ import { missingFnrh, PURPOSE_LABEL, TRANSPORT_LABEL } from "@/lib/guests/fnrh";
 import { StayForm } from "../stay-form";
 import type { FolioView } from "@/lib/folio/service";
 import { Balance, Folio, PaymentForm } from "./folio";
+import { BillForm, BillingCard, type BillingProps } from "./billing";
 import type { PaymentOptions } from "@/components/payment-picker";
 import {
   addCompanionAction,
@@ -61,6 +63,8 @@ const EVENT_LABEL: Record<string, string> = {
   reativada: "Reserva reativada",
   portal: "Portal",
   pendente: "Conta pendente",
+  empresa: "Empresa que paga",
+  faturado: "Faturado para empresa",
 };
 
 export function ReservationView({
@@ -77,6 +81,7 @@ export function ReservationView({
   initialAction,
   pendingAccounts = [],
   inPending = [],
+  billing,
 }: {
   r: ReservationDetail;
   today: DateStr;
@@ -91,6 +96,7 @@ export function ReservationView({
   initialAction: "checkin" | "checkout" | null;
   pendingAccounts?: { id: string; number: number; remainingCents: number }[];
   inPending?: string[];
+  billing: BillingProps;
 }) {
   const tr = useT();
   const router = useRouter();
@@ -108,7 +114,7 @@ export function ReservationView({
   };
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <Link href="/reservas" className="text-sm text-blue-700 underline">{tr("← Reservas")}</Link>
@@ -123,7 +129,7 @@ export function ReservationView({
           <div className="flex flex-wrap gap-2">
             {confirmed && (
               <>
-                <button className="btn bg-emerald-600 px-5 py-3 text-white hover:bg-emerald-700" onClick={() => setPanel("checkin")}>{tr("🛎 Fazer check-in")}</button>
+                <button className="btn bg-emerald-600 px-5 py-3 text-white hover:bg-emerald-700" onClick={() => setPanel("checkin")}><Rich text={tr("🛎 Fazer check-in")} /></button>
                 <button className="btn-secondary" onClick={() => setPanel("quarto")}>{tr("Escolher quarto")}</button>
                 <button className="btn-secondary" onClick={() => setPanel("editar")}>{tr("Alterar")}</button>
                 {r.checkIn <= today && <button className="btn-secondary" onClick={() => setPanel("noshow")}>{tr("Não compareceu")}</button>}
@@ -132,10 +138,10 @@ export function ReservationView({
             )}
             {inHouse && (
               <>
-                <button className="btn bg-blue-600 px-5 py-3 text-white hover:bg-blue-700" onClick={() => setPanel("checkout")}>{tr("🧳 Fazer check-out")}</button>
+                <button className="btn bg-blue-600 px-5 py-3 text-white hover:bg-blue-700" onClick={() => setPanel("checkout")}><Rich text={tr("🧳 Fazer check-out")} /></button>
                 <button className="btn-secondary" onClick={() => setPanel("trocar")}>{tr("⇄ Trocar quarto")}</button>
                 <button className="btn-secondary" onClick={() => setPanel("editar")}>{tr("Alterar saída / valores")}</button>
-                <button className="btn-secondary" onClick={() => setPanel("veiculo")}>{tr("🚗 Veículo")}</button>
+                <button className="btn-secondary" onClick={() => setPanel("veiculo")}><Rich text={tr("🚗 Veículo")} /></button>
               </>
             )}
           </div>
@@ -144,7 +150,7 @@ export function ReservationView({
 
       {pendingAccounts.length > 0 && (
         <Link href="/financeiro/pendentes" className="block rounded-xl border border-amber-300 bg-amber-50 px-4 py-2 text-sm text-amber-900 hover:bg-amber-100">
-          ⏳ {tr("Este hóspede tem conta pendente em aberto: {0}.", [pendingAccounts.map((p) => tr("nº {0} ({1})", [p.number, formatBRL(p.remainingCents)])).join(", ")])}
+          <Icon e="⏳" /> {tr("Este hóspede tem conta pendente em aberto: {0}.", [pendingAccounts.map((p) => tr("nº {0} ({1})", [p.number, formatBRL(p.remainingCents)])).join(", ")])}
         </Link>
       )}
 
@@ -152,7 +158,7 @@ export function ReservationView({
         <UndoBar
           label={inHouse ? tr("↶ Desfazer check-in") : r.status === "FINALIZADA" ? tr("↶ Desfazer check-out") : tr("↶ Reativar reserva")}
           hint={
-            inHouse ? tr("Check-in feito por engano? A reserva volta a confirmada e o quarto fica livre (a conta precisa estar sem lançamentos).") : r.status === "FINALIZADA" ? tr("Check-out feito por engano? O hóspede volta para o mesmo quarto, se ele ainda estiver livre.") : tr("Cancelada ou marcada “não compareceu” por engano? A reserva volta a confirmada, se ainda houver quarto.")
+            inHouse ? tr("Check-in feito por engano? A reserva volta a confirmada e o quarto fica livre (a conta precisa estar sem cobranças).") : r.status === "FINALIZADA" ? tr("Check-out feito por engano? O hóspede volta para o mesmo quarto, se ele ainda estiver livre.") : tr("Cancelada ou marcada “não compareceu” por engano? A reserva volta a confirmada, se ainda houver quarto.")
           }
           action={(reason) => (inHouse ? undoCheckInAction(r.id, reason) : r.status === "FINALIZADA" ? undoCheckOutAction(r.id, reason) : reactivateAction(r.id, reason))}
           onDone={done}
@@ -161,12 +167,12 @@ export function ReservationView({
 
       {message && (
         <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">
-          ✓ {tr(message)} <button className="ml-2 underline" onClick={() => setMessage(null)}>{tr("ok")}</button>
+          <Icon e="✓" /> {tr(message)} <button className="ml-2 underline" onClick={() => setMessage(null)}>{tr("ok")}</button>
         </p>
       )}
 
       {panel === "checkin" && <CheckInPanel r={r} today={today} onClose={() => setPanel(null)} onDone={done} />}
-      {panel === "checkout" && <CheckOutPanel r={r} today={today} folio={folio} canPost={canPost} paymentOptions={paymentOptions} inPending={inPending} onClose={() => setPanel(null)} onDone={done} onStep={() => router.refresh()} />}
+      {panel === "checkout" && <CheckOutPanel r={r} today={today} folio={folio} canPost={canPost} paymentOptions={paymentOptions} inPending={inPending} billing={billing} onClose={() => setPanel(null)} onDone={done} onStep={() => router.refresh()} />}
       {panel === "trocar" && <MovePanel r={r} today={today} onClose={() => setPanel(null)} onDone={done} />}
       {panel === "quarto" && <AssignPanel r={r} onClose={() => setPanel(null)} onDone={done} />}
       {(panel === "cancelar" || panel === "noshow") && <CancelPanel r={r} noShow={panel === "noshow"} onClose={() => setPanel(null)} onDone={done} />}
@@ -190,6 +196,7 @@ export function ReservationView({
               dailyCents: r.dailyCents,
               breakfast: r.breakfast,
               chargeIss: r.chargeIss,
+              issIncluded: r.issIncluded,
               issBasisPoints: r.issBasisPoints,
               source: r.source,
               externalCode: r.externalCode,
@@ -219,21 +226,23 @@ export function ReservationView({
             {r.checkedOutAt && <Item k="Check-out" v={dateTime(r.checkedOutAt)} />}
             {r.cancelReason && <Item k="Motivo" v={r.cancelReason} />}
           </dl>
-          {r.notes && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm">📝 {r.notes}</p>}
+          {r.notes && <p className="mt-3 rounded-lg bg-amber-50 p-2 text-sm"><Icon e="📝" /> {r.notes}</p>}
         </section>
 
         <section className="card p-5">
           <h2 className="mb-2 font-semibold">{tr("Valores previstos")}</h2>
           <dl className="space-y-1 text-sm">
             <Item k={tr("{0} × diária", [r.totals.nights])} v={`${formatBRL(r.dailyCents)} = ${formatBRL(r.totals.lodging)}`} />
-            {r.chargeIss && <Item k={`ISS ${formatPercent(r.issBasisPoints)}`} v={formatBRL(r.totals.iss)} />}
+            {r.chargeIss && <Item k={`ISS ${formatPercent(r.issBasisPoints)}${r.issIncluded ? ` (${tr("incluso no preço")})` : ""}`} v={formatBRL(r.totals.iss)} />}
             <div className="mt-2 border-t border-zinc-200 pt-2 text-lg font-bold">{formatBRL(r.totals.total)}</div>
           </dl>
           <p className="mt-2 text-xs text-zinc-500">{tr("Previsto pela reserva. O que vale é a conta abaixo.")}</p>
         </section>
       </div>
 
-      <Folio reservationId={r.id} options={paymentOptions} folio={folio} status={r.status} canPost={canPost} canReverse={canReverse} onDone={done} />
+      <Folio reservationId={r.id} options={paymentOptions} folio={folio} status={r.status} canPost={canPost} canReverse={canReverse} onDone={done} inPending={inPending} billing={billing} />
+
+      <BillingCard reservationId={r.id} billing={billing.billing} companies={billing.companies} canManage={canManage} canCancel={billing.canOverLimit} active={confirmed || inHouse} onDone={done} />
 
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="card p-5">
@@ -256,7 +265,7 @@ export function ReservationView({
                 </div>
               )}
               <div className="mt-2 flex flex-wrap items-center gap-2">
-                <a href={`/reservas/${r.id}/fnrh`} target="_blank" className="rounded-lg border border-zinc-300 px-2 py-1 text-xs font-semibold hover:bg-zinc-50">{tr("🖨 Ficha FNRH")}</a>
+                <a href={`/reservas/${r.id}/fnrh`} target="_blank" className="rounded-lg border border-zinc-300 px-2 py-1 text-xs font-semibold hover:bg-zinc-50"><Rich text={tr("🖨 Ficha FNRH")} /></a>
                 {missingFnrh(r.guest).length > 0 && (
                   <span className="text-xs text-amber-700">{tr("Ficha incompleta: {0}", [missingFnrh(r.guest).map((m) => tr(m)).join(", ")])}</span>
                 )}
@@ -365,7 +374,7 @@ function RoomPicker({ rooms, value, onChange, typeId }: { rooms: RoomOpt[] | nul
             className={`rounded-xl border-2 px-3 py-2 text-left ${value === room.id ? "border-blue-600 bg-blue-50" : "border-emerald-300 bg-emerald-50 hover:border-emerald-500"}`}
           >
             <div className="text-lg leading-none font-black">{room.number}</div>
-            <div className="text-[10px] text-zinc-600">{room.typeName}{room.problem ? " · ⚠" : ""}</div>
+            <div className="text-xs text-zinc-600">{room.typeName}{room.problem && <> · <Icon e="⚠" /></>}</div>
           </button>
         ))}
         {list.length === 0 && <p className="text-sm text-amber-700">{tr("Nenhum quarto disponível deste tipo.")}</p>}
@@ -468,10 +477,12 @@ function CheckOutPanel({
   onStep,
   paymentOptions,
   inPending,
-}: PanelProps & { today: DateStr; folio: FolioView; canPost: boolean; onStep: () => void; paymentOptions: PaymentOptions; inPending: string[] }) {
+  billing,
+}: PanelProps & { today: DateStr; folio: FolioView; canPost: boolean; onStep: () => void; paymentOptions: PaymentOptions; inPending: string[]; billing: BillingProps }) {
   const tr = useT();
   const { pending, state, run } = useAction();
   const [stepMsg, setStepMsg] = useState<string | null>(null);
+  const [payError, setPayError] = useState<string | null>(null);
   // Antecipada só se a saída efetiva encurta a estadia (1 noite é o mínimo).
   const early = effectiveCheckOut(r.checkIn, r.checkOut, today) < r.checkOut;
   const cars = r.vehicleList.filter((v) => !v.exitedAt);
@@ -479,6 +490,7 @@ function CheckOutPanel({
   const settled = nightsLeft === 0 && folio.balance === 0;
   const step = (msg: string) => {
     setStepMsg(msg);
+    setPayError(null);
     onStep();
   };
 
@@ -510,7 +522,8 @@ function CheckOutPanel({
           </div>
           {folio.balance > 0 && nightsLeft === 0 && canPost && (
             <>
-              <PaymentForm key={folio.balance} reservationId={r.id} suggested={folio.balance} options={paymentOptions} onClose={() => undefined} onDone={step} />
+              <PaymentForm balance={folio.balance} onError={setPayError} reservationId={r.id} suggested={folio.balance} options={paymentOptions} onClose={() => undefined} onDone={step} />
+              <div className="mt-2"><BillForm reservationId={r.id} folio={folio} locked={inPending} {...billing} onDone={step} /></div>
               <PendingForm r={r} folio={folio} inPending={inPending} onDone={step} />
             </>
           )}
@@ -534,13 +547,14 @@ function CheckOutPanel({
               {nightsLeft > 0
                 ? tr("Para liberar: lance as diárias (passo 1).")
                 : folio.balance > 0
-                  ? tr("Para liberar: receba {0} ou deixe pendente (passo 2).", [formatBRL(folio.balance)])
+                  ? tr("Para liberar: receba {0}, fature para a empresa ou deixe pendente (passo 2).", [formatBRL(folio.balance)])
                   : tr("Para liberar: devolva o crédito de {0} na conta abaixo.", [formatBRL(-folio.balance)])}
             </p>
           )}
         </Step>
       </ol>
-      {stepMsg && !state.error && <p className="mt-3 text-sm text-emerald-700">✓ {tr(stepMsg)}</p>}
+      {payError && <FormMessage error={payError} />}
+      {stepMsg && !state.error && !payError && <p className="mt-3 text-sm text-emerald-700"><Icon e="✓" /> {tr(stepMsg)}</p>}
       <FormMessage error={state.error} />
     </Box>
   );
@@ -617,7 +631,7 @@ function Step({ n, done, title, children }: { n: number; done: boolean; title: s
   return (
     <li className="flex gap-3">
       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${done ? "bg-emerald-600 text-white" : "bg-zinc-200 text-zinc-700"}`}>
-        {done ? "✓" : n}
+        {done ? <Icon e="✓" /> : n}
       </span>
       <div className="min-w-0 flex-1">
         <div className="mb-1 font-semibold">{tr(title)}</div>
@@ -778,7 +792,7 @@ function Box({ title, onClose, children }: { title: string; onClose: () => void;
     <section className="card border-2 border-blue-200 p-5">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-bold">{tr(title)}</h2>
-        <button type="button" onClick={onClose} aria-label={tr("Fechar")} className="rounded-lg px-2 py-1 text-xl hover:bg-zinc-100">✕</button>
+        <button type="button" onClick={onClose} aria-label={tr("Fechar")} className="rounded-lg px-2 py-1 text-xl hover:bg-zinc-100"><Icon e="✕" /></button>
       </div>
       {children}
     </section>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Rich } from "@/components/icon";
 import { useMemo, useState } from "react";
 import { Door } from "@/components/door";
 import { useRouter } from "next/navigation";
@@ -99,11 +100,11 @@ export function RoomMap({
         <div>
           <h1 className="text-2xl font-bold">{tr("Mapa de quartos")}</h1>
           <p className="flex items-center gap-2 text-sm text-zinc-500">
-            <span className={`inline-block h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "bg-red-500 animate-pulse"}`} />
-            {connected ? tr("Ao vivo — atualiza sozinho") : tr("Reconectando...")}
+            <span className={`inline-block h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-400"}`} />
+            {connected ? tr("Ao vivo — atualiza sozinho") : tr("Atualiza a cada 10 s")}
           </p>
         </div>
-        <div className="flex flex-wrap gap-2 text-sm">
+        <div className="grid w-full grid-cols-3 gap-2 text-sm md:flex md:w-auto">
           <Stat label={tr("Ocupação")} value={`${sellable ? Math.round((occupied / sellable) * 100) : 0}%`} hint={tr("{0} de {1}", [occupied, sellable])} />
           <Stat label={tr("Prontos p/ vender")} value={String(counts.LIVRE)} />
           <Stat label={tr("Com problema")} value={String(problems)} tone={problems ? "warn" : undefined} />
@@ -111,7 +112,7 @@ export function RoomMap({
       </div>
 
       {/* Legenda = filtro */}
-      <div className="mb-3 flex flex-wrap gap-2">
+      <div className="mb-3 flex gap-2 overflow-x-auto max-md:-mx-4 max-md:px-4 md:flex-wrap">
         {DISPLAY_ORDER.map((status) => {
           const active = filter === status;
           return (
@@ -120,7 +121,7 @@ export function RoomMap({
               type="button"
               onClick={() => setFilter(active ? null : status)}
               aria-pressed={active}
-              className={`flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition ${
+              className={`flex min-h-10 shrink-0 items-center gap-2 rounded-full border px-3 py-1.5 text-sm whitespace-nowrap transition ${
                 active ? "border-zinc-900 bg-zinc-900 text-white" : "border-zinc-200 bg-white hover:border-zinc-400"
               } ${filter && !active ? "opacity-50" : ""}`}
             >
@@ -132,16 +133,16 @@ export function RoomMap({
         })}
       </div>
 
-      <div className="mb-5 flex flex-wrap items-center gap-2">
+      <div className="mb-5 flex items-stretch max-md:flex-col md:flex-wrap md:items-center gap-2">
         <input
           type="search"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           placeholder={tr("Quarto ou hóspede...")}
-          className="field max-w-48"
+          className="field md:max-w-48"
           aria-label={tr("Buscar quarto pelo número")}
         />
-        <div className="flex flex-wrap gap-1">
+        <div className="flex gap-1 overflow-x-auto max-md:-mx-4 max-md:px-4 md:flex-wrap">
           <FloorButton active={floor === null} onClick={() => setFloor(null)}>{tr("Todos os andares")}</FloorButton>
           {floors.map((f) => (
             <FloorButton key={f} active={floor === f} onClick={() => setFloor(f)}>
@@ -196,7 +197,7 @@ export function RoomMap({
       )}
 
       {/* Avisos do que outros funcionários mudaram */}
-      <div className="pointer-events-none fixed right-4 bottom-4 z-50 flex flex-col gap-2" aria-live="polite">
+      <div className="pointer-events-none fixed right-4 bottom-20 z-50 flex flex-col gap-2" aria-live="polite">
         {toasts.map((t) => (
           <div key={t.id} className="rounded-lg bg-zinc-900 px-4 py-2 text-sm text-white shadow-lg">
             {t.text}
@@ -236,22 +237,23 @@ function RoomCard({
       className="group flex flex-col items-stretch rounded-xl p-1.5 text-center transition hover:-translate-y-0.5 hover:bg-white hover:shadow-md"
     >
       <Door number={room.number} colorClass={color} icon={d.icon} ring={flashing} />
-      <span className="mt-1.5 truncate text-[11px] text-zinc-500">{room.typeName}</span>
+      <span className="mt-1.5 truncate text-xs text-zinc-500">{room.typeName}</span>
       {occupant && !occupant.arriving && room.occupancy === "OCUPADO" ? (
-        <span className="truncate text-xs font-semibold text-zinc-800" title={occupant.guestName}>
-          {lastName(occupant.guestName)} · {occupant.checkOut <= today ? <b className="rounded bg-amber-300 px-1 text-amber-950">{tr("sai hoje")}</b> : tr("sai {0}", [formatDate(occupant.checkOut)])}
+        <span className="min-w-0 text-xs font-semibold text-zinc-800" title={occupant.guestName}>
+          <span className="block truncate">{lastName(occupant.guestName)}</span>
+          {occupant.checkOut <= today ? <b className="rounded bg-amber-300 px-1 text-amber-950">{tr("sai hoje")}</b> : tr("sai {0}", [formatDate(occupant.checkOut)])}
         </span>
       ) : (
         <span className="text-xs font-semibold text-zinc-700">{tr(d.label)}</span>
       )}
       {occupant?.arriving && (
-        <span className="mt-0.5 truncate rounded bg-sky-100 px-1 py-px text-[10px] font-bold text-sky-800" title={occupant.guestName}>{tr("➜ chega hoje: {0}", [lastName(occupant.guestName)])}</span>
+        <span className="mt-0.5 rounded bg-sky-100 px-1 py-px text-xs font-bold text-sky-800" title={occupant.guestName}><Rich text={tr("➜ chega hoje: {0}", [lastName(occupant.guestName)])} /></span>
       )}
       {extra.length > 0 && (
         <span className="mt-0.5 flex flex-wrap justify-center gap-1">
           {extra.map((b) => (
-            <span key={b} className={`rounded px-1 py-px text-[10px] font-bold ${b.startsWith("⚠") ? "bg-red-100 text-red-700" : "bg-zinc-100 text-zinc-700"}`}>
-              {tr(b)}
+            <span key={b} className={`rounded px-1 py-px text-xs font-bold ${b.startsWith("⚠") ? "bg-red-100 text-red-700" : "bg-zinc-100 text-zinc-700"}`}>
+              <Rich text={tr(b)} />
             </span>
           ))}
         </span>
@@ -263,7 +265,7 @@ function RoomCard({
 function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: "warn" }) {
   const tr = useT();
   return (
-    <div className={`card px-4 py-2 ${tone === "warn" ? "border-red-200 bg-red-50" : ""}`}>
+    <div className={`card px-3 py-2 md:px-4 ${tone === "warn" ? "border-red-200 bg-red-50" : ""}`}>
       <div className="text-xs text-zinc-500">{tr(label)}</div>
       <div className="text-lg leading-tight font-bold">
         {value} {hint && <span className="text-xs font-normal text-zinc-500">{tr(hint)}</span>}
@@ -278,7 +280,7 @@ function FloorButton({ active, onClick, children }: { active: boolean; onClick: 
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`rounded-lg px-3 py-1.5 text-sm ${active ? "bg-blue-600 text-white" : "bg-white text-zinc-700 hover:bg-zinc-100"}`}
+      className={`min-h-10 shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap ${active ? "bg-blue-600 text-white" : "bg-white text-zinc-700 hover:bg-zinc-100"}`}
     >
       {children}
     </button>

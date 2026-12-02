@@ -16,7 +16,14 @@ export const dynamic = "force-dynamic";
 function readCookie(request: Request, name: string): string | undefined {
   for (const part of (request.headers.get("cookie") ?? "").split(";")) {
     const i = part.indexOf("=");
-    if (i !== -1 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i !== -1 && part.slice(0, i).trim() === name) {
+      const raw = part.slice(i + 1).trim();
+      try {
+        return decodeURIComponent(raw);
+      } catch {
+        return raw; // cookie malformado: será recusado na validação
+      }
+    }
   }
   return undefined;
 }
@@ -49,7 +56,11 @@ export async function GET(request: Request) {
 
       const heartbeat = setInterval(async () => {
         send(`: ping\n\n`);
-        if (!(await validateSessionToken(db, token))) close();
+        try {
+          if (!(await validateSessionToken(db, token))) close();
+        } catch {
+          // banco fora do ar por um instante: tenta no próximo ping
+        }
       }, 25_000);
 
       function close() {

@@ -12,7 +12,7 @@ export default async function RelatoriosPage() {
   const groups = [...new Set(mine.map((r) => r.group))];
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">{tr("Relatórios")}</h1>
         <p className="text-sm text-zinc-500">{tr("Escolha um relatório. Todos podem ser filtrados por data, impressos e baixados para o Excel.")}</p>

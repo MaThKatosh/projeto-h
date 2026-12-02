@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/text";
 import type { Db } from "@/lib/db-types";
 import type { Failure, SessionUser } from "@/lib/auth/service";
 import { fieldErrors } from "@/lib/auth/validation";
@@ -103,6 +104,7 @@ export async function getMaintenanceBoard(db: Db, now = new Date()) {
 }
 
 export async function getTicket(db: Db, id: string): Promise<TicketDetail | null> {
+  if (!isUuid(id)) return null;
   const row = await db.maintenanceTicket.findUnique({
     where: { id },
     select: {

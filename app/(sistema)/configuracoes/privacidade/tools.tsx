@@ -1,5 +1,6 @@
 "use client";
 
+import { Rich } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { useT } from "@/components/i18n";
 import { anonymizeGuestAction, anonymizeOldAction, countOldAction, searchGuestsAction } from "./actions";
@@ -37,7 +38,7 @@ export function PrivacyTools() {
               <span className="flex-1">
                 <b>{g.fullName}</b> <span className="text-xs text-zinc-500">{[g.docNumber, g.email, tr("{0} estadia(s)", [g.stays])].filter(Boolean).join(" · ")}</span>
               </span>
-              <a className="btn-secondary px-2 py-1 text-xs" href={`/configuracoes/privacidade/exportar/${g.id}`}>{tr("⬇ Exportar dados")}</a>
+              <a className="btn-secondary px-2 py-1 text-xs" href={`/configuracoes/privacidade/exportar/${g.id}`}><Rich text={tr("⬇ Exportar dados")} /></a>
               <button
                 className="btn-secondary px-2 py-1 text-xs text-red-700"
                 disabled={pending}

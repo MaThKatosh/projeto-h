@@ -1,10 +1,12 @@
 import { z } from "zod";
 import { parkingFull } from "@/lib/settings";
 import type { Db } from "@/lib/db-types";
+import { lockFolio } from "@/lib/locks";
 import type { Failure, SessionUser } from "@/lib/auth/service";
 import { fieldErrors } from "@/lib/auth/validation";
 import { audit } from "@/lib/audit";
 import { can } from "@/lib/permissions";
+import { cleanSearch } from "@/lib/text";
 import { addDays, fromDateStr, nightsBetween, toDateStr, type DateStr } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { getBusinessDate } from "@/lib/hotel-date";
@@ -211,13 +213,13 @@ function toRow(r: RawRow): ReservationRow {
 export type ListFilter = "chegadas" | "emCasa" | "saidas" | "futuras" | "todas";
 
 export async function listReservations(db: Db, filter: ListFilter, search: string, today: DateStr): Promise<ReservationRow[]> {
-  const q = search.trim();
+  const q = cleanSearch(search);
   const text = q
     ? {
         OR: [
           { guest: { fullName: { contains: q, mode: "insensitive" as const } } },
           { externalCode: { contains: q, mode: "insensitive" as const } },
-          ...(/^\d+$/.test(q) ? [{ number: Number(q) }] : []),
+          ...(/^\d{1,9}$/.test(q) ? [{ number: Number(q) }] : []),
           { room: { number: q } },
         ],
       }
@@ -237,8 +239,9 @@ export async function listReservations(db: Db, filter: ListFilter, search: strin
 // Recepção: o dia de hoje.
 export async function frontDesk(db: Db, today: DateStr) {
   const day = fromDateStr(today);
-  const [arrivals, departures, inHouse] = await Promise.all([
+  const [arrivals, upcoming, departures, inHouse] = await Promise.all([
     findRows(db, { status: "CONFIRMADA", checkIn: { lte: day } }),
+    findRows(db, { status: "CONFIRMADA", checkIn: { gt: day, lte: fromDateStr(addDays(today, 7)) } }),
     findRows(db, { status: "HOSPEDADA", checkOut: { lte: day } }, { checkOut: "asc" }),
     db.reservation.aggregate({
       where: { status: "HOSPEDADA" },
@@ -248,6 +251,7 @@ export async function frontDesk(db: Db, today: DateStr) {
   ]);
   return {
     arrivals: arrivals.map(toRow),
+    upcoming: upcoming.map(toRow),
     departures: departures.map(toRow),
     inHouse: {
       rooms: inHouse._count,
@@ -263,6 +267,7 @@ export type ReservationDetail = ReservationRow & {
   ratePlanName: string | null;
   breakfast: boolean;
   chargeIss: boolean;
+  issIncluded: boolean;
   issBasisPoints: number;
   notes: string | null;
   cancelReason: string | null;
@@ -287,6 +292,7 @@ export async function getReservation(db: Db, id: string): Promise<ReservationDet
       ratePlan: { select: { name: true } },
       breakfast: true,
       chargeIss: true,
+      issIncluded: true,
       issBasisPoints: true,
       notes: true,
       cancelReason: true,
@@ -312,6 +318,7 @@ export async function getReservation(db: Db, id: string): Promise<ReservationDet
     ratePlanName: r.ratePlan?.name ?? null,
     breakfast: r.breakfast,
     chargeIss: r.chargeIss,
+    issIncluded: r.issIncluded,
     issBasisPoints: r.issBasisPoints,
     notes: r.notes,
     cancelReason: r.cancelReason,
@@ -334,6 +341,7 @@ export async function getReservation(db: Db, id: string): Promise<ReservationDet
       nights: nightsBetween(row.checkIn, row.checkOut),
       dailyCents: r.dailyCents,
       chargeIss: r.chargeIss,
+      issIncluded: r.issIncluded,
       issBasisPoints: r.issBasisPoints,
     }),
   };
@@ -400,6 +408,7 @@ function stayData(s: StayInput) {
     dailyCents: s.daily,
     breakfast: s.breakfast,
     chargeIss: s.chargeIss,
+    issIncluded: s.chargeIss && s.issIncluded,
     issBasisPoints: Math.round(s.issPercent * 100),
     source: s.source,
     externalCode: s.externalCode,
@@ -426,15 +435,15 @@ export async function createReservation(
     return { ok: false, error: "Revise os campos destacados.", fieldErrors: { checkIn: ["A entrada não pode ser antes da data do sistema."] } };
   }
 
-  const busy = await ensureAvailable(db, stay.roomTypeId, stay.checkIn, stay.checkOut);
-  if (busy) return { ok: false, error: busy };
-
+  // Com quarto escolhido, vale o tipo do quarto (upgrade).
   let roomTypeId = stay.roomTypeId;
   if (stay.roomId) {
     const check = await checkRoomForStay(db, stay.roomId, stay.checkIn, stay.checkOut);
     if ("error" in check) return { ok: false, error: check.error! };
     roomTypeId = check.room.roomTypeId;
   }
+  const busy = await ensureAvailable(db, roomTypeId, stay.checkIn, stay.checkOut);
+  if (busy) return { ok: false, error: busy };
 
   const holderId = guestId
     ? (await db.guest.findUnique({ where: { id: guestId }, select: { id: true } }))?.id
@@ -446,7 +455,7 @@ export async function createReservation(
       data: { ...stayData(stay), roomTypeId, roomId: stay.roomId ?? null, guestId: holderId, createdById: actor.id },
       select: { id: true, number: true },
     });
-    const totals = computeTotals({ nights: nightsBetween(stay.checkIn, stay.checkOut), dailyCents: stay.daily, chargeIss: stay.chargeIss, issBasisPoints: Math.round(stay.issPercent * 100) });
+    const totals = computeTotals({ nights: nightsBetween(stay.checkIn, stay.checkOut), dailyCents: stay.daily, chargeIss: stay.chargeIss, issIncluded: stay.issIncluded, issBasisPoints: Math.round(stay.issPercent * 100) });
     await event(db, r.id, actor.id, "criada", `Total previsto ${formatBRL(totals.total)}`);
     await audit(db, "reservation.created", { userId: actor.id, metadata: { number: r.number } });
     return { ok: true, ...r };
@@ -464,6 +473,7 @@ export async function createReservation(
 export async function updateReservation(db: Db, actor: SessionUser, id: string, input: unknown): Promise<Result> {
   const no = denied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const parsed = stayFields.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const stay = parsed.data;
@@ -489,9 +499,6 @@ export async function updateReservation(db: Db, actor: SessionUser, id: string, 
     return { ok: false, error: "Revise os campos destacados.", fieldErrors: { checkIn: ["A entrada não pode ser antes da data do sistema."] } };
   }
 
-  const busy = await ensureAvailable(db, stay.roomTypeId, stay.checkIn, stay.checkOut, id);
-  if (busy) return { ok: false, error: busy };
-
   let roomId = inHouse ? current.roomId : (stay.roomId ?? null);
   let roomTypeId = stay.roomTypeId;
   if (roomId) {
@@ -505,6 +512,8 @@ export async function updateReservation(db: Db, actor: SessionUser, id: string, 
       roomTypeId = check.room.roomTypeId;
     }
   }
+  const busy = await ensureAvailable(db, roomTypeId, stay.checkIn, stay.checkOut, id);
+  if (busy) return { ok: false, error: busy };
 
   try {
     await db.reservation.update({ where: { id }, data: { ...stayData(stay), roomTypeId, roomId } });
@@ -572,6 +581,7 @@ export async function removeCompanion(db: Db, actor: SessionUser, reservationId:
 export async function assignRoom(db: Db, actor: SessionUser, id: string, roomId: string | null): Promise<Result> {
   const no = denied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const r = await db.reservation.findUnique({ where: { id }, select: { status: true, checkIn: true, checkOut: true, roomTypeId: true } });
   if (!r || r.status !== "CONFIRMADA") return { ok: false, error: "Só dá para escolher quarto de reserva confirmada (antes do check-in)." };
 
@@ -606,6 +616,7 @@ const reasonSchema = z.string().trim().min(3, "Diga o motivo.").max(300);
 export async function cancelReservation(db: Db, actor: SessionUser, id: string, reason: unknown, noShow = false): Promise<Result> {
   const no = denied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const parsed = reasonSchema.safeParse(reason);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
@@ -620,6 +631,13 @@ export async function cancelReservation(db: Db, actor: SessionUser, id: string, 
     return {
       ok: false,
       error: `Esta reserva tem ${formatBRL(-balance)} pago (sinal). Faça a devolução na conta antes de cancelar, ou registre a multa como cobrança.`,
+    };
+  }
+
+  if (balance > 0) {
+    return {
+      ok: false,
+      error: `Esta reserva tem ${formatBRL(balance)} a receber na conta. Receba, ou peça ao gerente para estornar a cobrança, antes de cancelar.`,
     };
   }
 
@@ -660,6 +678,7 @@ const MISSING_FIELD: Record<string, string> = {
 export async function checkIn(db: Db, actor: SessionUser, id: string, input: unknown): Promise<Result<Rooms>> {
   const no = denied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const parsed = checkInSchema.safeParse(input);
   if (!parsed.success) return invalid(parsed.error);
   const { roomId, guest, vehicle, trip } = parsed.data;
@@ -745,7 +764,7 @@ export async function checkIn(db: Db, actor: SessionUser, id: string, input: unk
   if (vehicle) {
     const full = await parkingFull(db);
     if (full) throw new Error(`${full} Faça o check-in sem o veículo ou libere uma vaga.`); // desfaz o check-in inteiro
-    await db.vehicle.create({ data: { ...vehicle, reservationId: id } });
+    await db.vehicle.create({ data: { ...vehicle, reservationId: id, enteredDay: fromDateStr(today) } });
   }
 
   const updated = await applyRoomChanges(db, actor, roomId, { occupancy: "OCUPADO" });
@@ -792,6 +811,7 @@ export async function walkIn(db: Db, actor: SessionUser, input: unknown): Promis
 export async function checkOut(db: Db, actor: SessionUser, id: string): Promise<Result<Rooms>> {
   const no = denied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const r = await db.reservation.findUnique({
     where: { id },
     select: { status: true, roomId: true, checkIn: true, checkOut: true, room: { select: { number: true } } },
@@ -810,7 +830,7 @@ export async function checkOut(db: Db, actor: SessionUser, id: string): Promise<
     where: { id },
     data: { status: "FINALIZADA", checkedOutAt: new Date(), checkOut: fromDateStr(newCheckOut) },
   });
-  await db.vehicle.updateMany({ where: { reservationId: id, exitedAt: null }, data: { exitedAt: new Date() } });
+  await db.vehicle.updateMany({ where: { reservationId: id, exitedAt: null }, data: { exitedAt: new Date(), exitedDay: fromDateStr(today) } });
   const room = await applyRoomChanges(db, actor, r.roomId, { occupancy: "LIVRE", housekeeping: "SUJO" });
   const early = newCheckOut !== toDateStr(r.checkOut) ? " (saída antecipada)" : "";
   await event(db, id, actor.id, "checkout", `Quarto ${r.room?.number}${early}`);
@@ -825,6 +845,7 @@ export async function checkOut(db: Db, actor: SessionUser, id: string): Promise<
 export async function moveRoom(db: Db, actor: SessionUser, id: string, toRoomId: unknown, reason: unknown): Promise<Result<Rooms>> {
   const no = denied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const parsedReason = reasonSchema.safeParse(reason);
   if (!parsedReason.success) return { ok: false, error: parsedReason.error.issues[0].message };
   if (typeof toRoomId !== "string") return { ok: false, error: "Escolha o novo quarto." };
@@ -882,7 +903,7 @@ export async function addVehicle(db: Db, actor: SessionUser, reservationId: stri
   if (inUse) return { ok: false, error: "Revise os campos destacados.", fieldErrors: { plate: ["Este veículo já está na garagem."] } };
   const full = await parkingFull(db);
   if (full) return { ok: false, error: full };
-  await db.vehicle.create({ data: { ...parsed.data, reservationId } });
+  await db.vehicle.create({ data: { ...parsed.data, reservationId, enteredDay: fromDateStr(await getBusinessDate(db)) } });
   await event(db, reservationId, actor.id, "veiculo", `Entrou ${parsed.data.plate}`);
   return { ok: true };
 }
@@ -892,7 +913,7 @@ export async function vehicleExit(db: Db, actor: SessionUser, vehicleId: string)
   if (no) return no;
   const v = await db.vehicle.findUnique({ where: { id: vehicleId }, select: { exitedAt: true, plate: true, reservationId: true } });
   if (!v || v.exitedAt) return { ok: false, error: "Veículo não está na garagem." };
-  await db.vehicle.update({ where: { id: vehicleId }, data: { exitedAt: new Date() } });
+  await db.vehicle.update({ where: { id: vehicleId }, data: { exitedAt: new Date(), exitedDay: fromDateStr(await getBusinessDate(db)) } });
   await event(db, v.reservationId, actor.id, "veiculo", `Saiu ${v.plate}`);
   return { ok: true };
 }
@@ -970,23 +991,25 @@ function undoReason(reason: unknown): string | null {
 export async function undoCheckIn(db: Db, actor: SessionUser, id: string, reason: unknown): Promise<Result<Rooms>> {
   const no = undoDenied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const why = undoReason(reason);
   if (!why) return { ok: false, error: "Explique o motivo (pelo menos 5 letras)." };
 
   const r = await db.reservation.findUnique({
     where: { id },
-    select: { status: true, roomId: true, room: { select: { number: true } }, folio: { where: { reversalOfId: null, reversedAt: null }, select: { id: true } } },
+    select: { status: true, roomId: true, room: { select: { number: true } }, folio: { where: { reversalOfId: null, reversedAt: null }, select: { id: true, kind: true } } },
   });
   if (!r || r.status !== "HOSPEDADA" || !r.roomId) return { ok: false, error: "Esta reserva não está hospedada." };
-  if (r.folio.length > 0) {
-    return { ok: false, error: "A conta já tem lançamentos. Estorne-os primeiro (ou desfaça a auditoria que lançou as diárias)." };
+  // Sinal pago antes não atrapalha: continua na conta da reserva.
+  if (r.folio.some((e) => e.kind !== "PAGAMENTO")) {
+    return { ok: false, error: "A conta já tem cobranças. Estorne-as primeiro (ou desfaça a auditoria que lançou as diárias)." };
   }
   if (await db.comanda.findFirst({ where: { reservationId: id, status: "ABERTA" }, select: { id: true } })) {
     return { ok: false, error: "O hóspede tem comanda aberta no restaurante." };
   }
 
   await db.reservation.update({ where: { id }, data: { status: "CONFIRMADA", checkedInAt: null } });
-  await db.vehicle.updateMany({ where: { reservationId: id, exitedAt: null }, data: { exitedAt: new Date() } });
+  await db.vehicle.updateMany({ where: { reservationId: id, exitedAt: null }, data: { exitedAt: new Date(), exitedDay: fromDateStr(await getBusinessDate(db)) } });
   const room = await applyRoomChanges(db, actor, r.roomId, { occupancy: "LIVRE" });
   await event(db, id, actor.id, "desfeito", `Check-in desfeito (quarto ${r.room?.number}): ${why}`);
   await audit(db, "undo.checkin", { userId: actor.id, metadata: { id, reason: why } });
@@ -998,6 +1021,7 @@ export async function undoCheckIn(db: Db, actor: SessionUser, id: string, reason
 export async function undoCheckOut(db: Db, actor: SessionUser, id: string, reason: unknown): Promise<Result<Rooms>> {
   const no = undoDenied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const why = undoReason(reason);
   if (!why) return { ok: false, error: "Explique o motivo (pelo menos 5 letras)." };
 
@@ -1033,6 +1057,7 @@ export async function undoCheckOut(db: Db, actor: SessionUser, id: string, reaso
 export async function reactivateReservation(db: Db, actor: SessionUser, id: string, reason: unknown): Promise<Result> {
   const no = undoDenied(actor);
   if (no) return no;
+  await lockFolio(db, id);
   const why = undoReason(reason);
   if (!why) return { ok: false, error: "Explique o motivo (pelo menos 5 letras)." };
 

@@ -63,27 +63,27 @@ function count(s: string, ch: string) {
 
 // ---------------------------------------------------------------- colunas
 
-const norm = (s: string) =>
+export const norm = (s: string) =>
   s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
 
 // Nomes de coluna conhecidos (já normalizados), em ordem de preferência.
-const ALIASES: Record<string, string[]> = {
-  code: ["codigo", "book number", "numero da reserva", "reservation id", "confirmation", "confirmation number", "itinerary", "reservation number", "booking id", "id da reserva", "localizador"],
-  guest: ["hospede", "guest name s", "nome s do s hospede s", "guest name", "guest", "nome do hospede", "nome"],
+export const ALIASES: Record<string, string[]> = {
+  code: ["codigo", "book number", "numero da reserva", "reservation id", "confirmation", "confirmation number", "itinerary", "reservation number", "booking id", "id da reserva", "localizador", "externalcode", "codigo da reserva", "order id", "pedido"],
+  guest: ["hospede", "guest name s", "nome s do s hospede s", "guest name", "guest", "nome do hospede", "nome", "nome completo", "name", "full name", "your name", "seu nome", "cliente"],
   booker: ["booked by", "reservado por", "booker name"],
-  email: ["email", "e mail", "guest email"],
-  phone: ["telefone", "phone number", "phone", "numero de telefone"],
+  email: ["email", "e mail", "guest email", "your email", "seu email", "seu e mail"],
+  phone: ["telefone", "phone number", "phone", "numero de telefone", "celular", "whatsapp", "tel", "your phone", "your tel", "seu telefone"],
   country: ["pais", "booker country", "pais do cliente", "country"],
-  checkIn: ["entrada", "check in", "arrival", "chegada", "check in date"],
-  checkOut: ["saida", "check out", "departure", "partida", "check out date"],
-  adults: ["adultos", "adults"],
-  children: ["criancas", "children"],
-  people: ["pessoas", "people", "persons", "guests", "hospedes"],
-  roomType: ["tipo de quarto", "tipo quarto", "unit type", "tipo de unidade", "room type", "room", "quarto", "accommodation"],
+  checkIn: ["entrada", "check in", "arrival", "chegada", "check in date", "checkin", "data de entrada", "data entrada", "data de chegada", "arrival date", "data de check in", "data do check in"],
+  checkOut: ["saida", "check out", "departure", "partida", "check out date", "checkout", "data de saida", "data saida", "data de partida", "departure date", "data de check out", "data do check out"],
+  adults: ["adultos", "adults", "numero de adultos", "qtd adultos"],
+  children: ["criancas", "children", "numero de criancas", "qtd criancas"],
+  people: ["pessoas", "people", "persons", "guests", "hospedes", "numero de hospedes", "numero de pessoas"],
+  roomType: ["tipo de quarto", "tipo quarto", "unit type", "tipo de unidade", "room type", "room", "quarto", "accommodation", "roomtype", "tipo", "acomodacao", "tipo de acomodacao", "suite"],
   rooms: ["quartos", "rooms", "unidades"],
   total: ["valor total", "valor", "price", "preco", "total", "booking amount", "total amount", "amount", "total price"],
   status: ["status", "situacao", "reservation status"],
-  notes: ["observacoes", "remarks", "observacao", "special requests", "pedidos especiais", "comentarios"],
+  notes: ["observacoes", "remarks", "observacao", "special requests", "pedidos especiais", "comentarios", "mensagem", "message", "your message", "notes"],
 };
 
 export type ColumnMap = Partial<Record<keyof typeof ALIASES, number>>;
@@ -154,12 +154,12 @@ export function parseMoney(input: string): number | null {
   return Number.isFinite(n) && n >= 0 ? Math.round(n * 100) : null;
 }
 
-function isCancelled(status: string): boolean {
+export function isCancelled(status: string): boolean {
   const s = norm(status);
   return /cancel|no show|nao compareceu|declined|recusad/.test(s);
 }
 
-function int(s: string | undefined, fallback: number): number {
+export function int(s: string | undefined, fallback: number): number {
   const n = parseInt(String(s ?? "").replace(/\D/g, ""), 10);
   return Number.isFinite(n) ? n : fallback;
 }

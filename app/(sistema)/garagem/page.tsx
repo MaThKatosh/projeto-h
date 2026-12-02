@@ -23,7 +23,7 @@ export default async function GaragemPage({ searchParams }: { searchParams: Prom
   const canManage = can(user.role, "reservations.manage");
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{tr("Garagem")}</h1>

@@ -17,7 +17,7 @@ export default async function QuartosPage() {
   const typeOptions = types.map((t) => ({ id: t.id, name: t.name }));
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">{tr("Cadastro de quartos")}</h1>
         <p className="text-sm text-zinc-500">{tr("Primeiro crie os tipos de quarto; depois crie os quartos de cada andar.")}</p>

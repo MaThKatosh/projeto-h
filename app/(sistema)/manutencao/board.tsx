@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import { useCallback, useEffect, useState, useTransition } from "react";
 import { LiveDot, useLiveRefresh } from "@/components/live-refresh";
 import { useNow } from "@/components/use-now";
@@ -146,7 +147,7 @@ function Card({ ticket: t, now, onOpen }: { ticket: TicketCard; now: number; onO
       </div>
       <div className="mt-1 text-lg leading-tight font-bold">{t.roomNumber ? tr("Quarto {0}", [t.roomNumber]) : t.place}</div>
       <div className="text-sm text-zinc-700">{t.title}</div>
-      {t.outOfOrder && <div className="mt-1 inline-block rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700">{tr("🚫 Fora de venda")}</div>}
+      {t.outOfOrder && <div className="mt-1 inline-block rounded bg-red-100 px-1.5 py-0.5 text-xs font-bold text-red-700"><Rich text={tr("🚫 Fora de venda")} /></div>}
       <div className="mt-2 flex justify-between text-xs text-zinc-500">
         <span>{t.assignedToName ?? tr("Sem responsável")}</span>
         <span>{tr("aberta")}{" "}{since(t.createdAt, now, tr)}</span>
@@ -215,7 +216,7 @@ function TicketDrawer({
           <div className="flex flex-wrap items-center gap-2">
             <PriorityChip priority={ticket.priority} />
             <span className="rounded bg-zinc-100 px-2 py-0.5 text-xs font-semibold">{tr(STATUS_LABEL[ticket.status])}</span>
-            {ticket.outOfOrder && open && <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">{tr("🚫 Fora de venda")}</span>}
+            {ticket.outOfOrder && open && <span className="rounded bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700"><Rich text={tr("🚫 Fora de venda")} /></span>}
           </div>
           <div className="mt-2 text-xl font-bold">{ticket.roomNumber ? tr("Quarto {0}", [ticket.roomNumber]) : ticket.place}</div>
           <div className="text-zinc-800">{ticket.title}</div>
@@ -233,15 +234,15 @@ function TicketDrawer({
           <div className="space-y-2">
             <div className="grid grid-cols-2 gap-2">
               {ticket.assignedToId !== me && (
-                <button type="button" className="btn-secondary" disabled={pending} onClick={() => run({ action: "assumir" })}>{tr("🙋 Eu resolvo")}</button>
+                <button type="button" className="btn-secondary" disabled={pending} onClick={() => run({ action: "assumir" })}><Rich text={tr("🙋 Eu resolvo")} /></button>
               )}
               {canDo("iniciar", ticket.status) && (
-                <button type="button" className="btn bg-blue-600 text-white hover:bg-blue-700" disabled={pending} onClick={() => run({ action: "iniciar" })}>{tr("▶ Começar")}</button>
+                <button type="button" className="btn bg-blue-600 text-white hover:bg-blue-700" disabled={pending} onClick={() => run({ action: "iniciar" })}><Rich text={tr("▶ Começar")} /></button>
               )}
               {canDo("aguardar", ticket.status) && (
-                <button type="button" className="btn-secondary" disabled={pending} onClick={() => setMode("aguardar")}>{tr("⏸ Aguardando")}</button>
+                <button type="button" className="btn-secondary" disabled={pending} onClick={() => setMode("aguardar")}><Rich text={tr("⏸ Aguardando")} /></button>
               )}
-              <button type="button" className="btn bg-emerald-600 text-white hover:bg-emerald-700" disabled={pending} onClick={() => setMode("resolver")}>{tr("✓ Resolvido")}</button>
+              <button type="button" className="btn bg-emerald-600 text-white hover:bg-emerald-700" disabled={pending} onClick={() => setMode("resolver")}><Rich text={tr("✓ Resolvido")} /></button>
             </div>
             <div className="grid grid-cols-2 gap-2">
               <select
@@ -293,7 +294,7 @@ function TicketDrawer({
 
         <div className="flex flex-wrap gap-2 text-sm">
           {!mode && (
-            <button type="button" className="text-blue-700 underline" onClick={() => setMode("comentar")}>{tr("💬 Comentar")}</button>
+            <button type="button" className="text-blue-700 underline" onClick={() => setMode("comentar")}><Rich text={tr("💬 Comentar")} /></button>
           )}
           {perms.work && !open && (
             <button type="button" className="text-blue-700 underline" disabled={pending} onClick={() => run({ action: "reabrir" })}>{tr("↺ Reabrir")}</button>
@@ -359,7 +360,7 @@ function Drawer({ title, onClose, children }: { title: string; onClose: () => vo
       >
         <div className="mb-4 flex items-center justify-between">
           <h2 className="text-lg font-bold">{tr(title)}</h2>
-          <button type="button" onClick={onClose} aria-label={tr("Fechar")} className="rounded-lg px-2 py-1 text-xl hover:bg-zinc-100">✕</button>
+          <button type="button" onClick={onClose} aria-label={tr("Fechar")} className="rounded-lg px-2 py-1 text-xl hover:bg-zinc-100"><Icon e="✕" /></button>
         </div>
         {children}
       </div>

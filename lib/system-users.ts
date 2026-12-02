@@ -15,10 +15,15 @@ const NAMES: Record<string, string> = {
 export const SYSTEM_USERNAMES = Object.keys(NAMES);
 
 export async function systemActor(db: Db, username: keyof typeof NAMES): Promise<SessionUser> {
+  const select = { id: true, username: true, fullName: true, role: true } as const;
+  const found = await db.user.findUnique({ where: { username }, select });
+  if (found) return found;
+  // Primeiro uso: duas chegadas ao mesmo tempo não criam (nem falham) em dobro.
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"system-user:" + username}))`;
   return db.user.upsert({
     where: { username },
     update: {},
     create: { username, fullName: NAMES[username], role: "RECEPCAO", active: false, passwordHash: "!" },
-    select: { id: true, username: true, fullName: true, role: true },
+    select,
   });
 }

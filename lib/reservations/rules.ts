@@ -60,10 +60,12 @@ export const DOC_TYPES = ["CPF", "RG", "PASSAPORTE", "OUTRO"] as const;
 // Valores
 // ----------------------------------------------------------------
 
-export function computeTotals(input: { nights: number; dailyCents: number; chargeIss: boolean; issBasisPoints: number }) {
+// issIncluded: o ISS já está dentro da diária — o total não muda, só se separa.
+export function computeTotals(input: { nights: number; dailyCents: number; chargeIss: boolean; issBasisPoints: number; issIncluded?: boolean }) {
   const lodging = input.nights * input.dailyCents;
-  const iss = input.chargeIss ? Math.round((lodging * input.issBasisPoints) / 10_000) : 0;
-  return { nights: input.nights, lodging, iss, total: lodging + iss };
+  // Por noite, como é lançado na conta (evita diferença de 1 centavo).
+  const iss = input.chargeIss ? input.nights * Math.round((input.dailyCents * input.issBasisPoints) / 10_000) : 0;
+  return { nights: input.nights, lodging, iss, total: input.issIncluded ? lodging : lodging + iss };
 }
 
 // ----------------------------------------------------------------
@@ -155,6 +157,7 @@ export const stayFields = z
     daily: money,
     breakfast: z.boolean(),
     chargeIss: z.boolean(),
+    issIncluded: z.boolean().default(false),
     issPercent: z.coerce.number().min(0).max(20, "ISS acima de 20%?").default(5),
     source: z.enum(SOURCES).default("BALCAO"),
     externalCode: optionalText(40),

@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LiveDot, useLiveRefresh } from "@/components/live-refresh";
@@ -34,7 +35,7 @@ export function MinibarScreen({ guests, menu, today, initialReservation }: { gue
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-2xl font-bold">{tr("🧃 Frigobar")}</h1>
+        <h1 className="text-2xl font-bold"><Rich text={tr("🧃 Frigobar")} /></h1>
         <LiveDot connected={connected} />
       </div>
 
@@ -66,7 +67,7 @@ export function MinibarScreen({ guests, menu, today, initialReservation }: { gue
           })}
         </div>
 
-        {msg.ok && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">✓ {tr(msg.ok)}</p>}
+        {msg.ok && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><Icon e="✓" /> {tr(msg.ok)}</p>}
         {msg.error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{tr(msg.error)}</p>}
 
         <button

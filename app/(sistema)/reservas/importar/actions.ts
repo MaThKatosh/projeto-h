@@ -47,6 +47,7 @@ export async function previewImportAction(input: unknown): Promise<PreviewResult
 const applySchema = inputSchema.extend({
   breakfast: z.boolean(),
   chargeIss: z.boolean(),
+  issIncluded: z.boolean().default(false),
   issPercent: z.coerce.number().min(0).max(20),
 });
 
@@ -62,7 +63,7 @@ export async function applyImportAction(input: unknown): Promise<ApplyResult> {
   if (!user) return { ok: false, error: "Seu cargo não pode mexer em reservas." };
   const parsed = applySchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message };
-  const { text, source, typeMap, breakfast, chargeIss, issPercent } = parsed.data;
+  const { text, source, typeMap, breakfast, chargeIss, issIncluded, issPercent } = parsed.data;
   const file = parseReservationsFile(text);
   if (file.missingColumns.length || file.rows.length > MAX_ROWS) return { ok: false, error: "Arquivo inválido." };
 
@@ -82,7 +83,7 @@ export async function applyImportAction(input: unknown): Promise<ApplyResult> {
     const data = p.data;
     const roomTypeId = step.roomTypeId && types.some((t) => t.id === step.roomTypeId) ? step.roomTypeId : null;
     try {
-      const r = await db.$transaction((tx) => applyExternal(tx, user, source, data, roomTypeId, { breakfast, chargeIss, issPercent }));
+      const r = await db.$transaction((tx) => applyExternal(tx, user, source, data, roomTypeId, { breakfast, chargeIss, issIncluded, issPercent }));
       results.push({ ...base, ...r });
     } catch (error) {
       console.error("[importar] linha", p.line, error);

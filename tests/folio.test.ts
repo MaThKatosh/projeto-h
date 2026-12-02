@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  buildReceipt,
   chargeSchema,
   effectiveCheckOut,
   folioTotals,
@@ -86,5 +87,35 @@ describe("formulários da conta", () => {
     expect(reverseSchema.safeParse("erro").success).toBe(false);
     expect(reverseSchema.safeParse("diária em duplicidade").success).toBe(true);
     expect(refundSchema.safeParse({ method: "DINHEIRO", amount: "10", reason: "" }).success).toBe(false);
+  });
+});
+
+describe("comprovante provisório", () => {
+  const base = { category: null, method: null, cardBrand: null, description: "x", quantity: 1, unitCents: null, reference: null, installments: null, isRefund: false, businessDate: "2026-12-02", reversalOfId: null, reversedAt: null };
+  const charge = (id: string, amountCents: number, extra = {}) => ({ ...base, id, kind: "COBRANCA" as const, amountCents, ...extra });
+  const pay = (id: string, amountCents: number, extra = {}) => ({ ...base, id, kind: "PAGAMENTO" as const, method: "PIX" as const, amountCents, ...extra });
+  const sent = (amountCents: number) => ({ ...base, id: "s", kind: "PENDENTE" as const, amountCents });
+
+  it("sem lançamento (ou só estornados) não há comprovante", () => {
+    expect(buildReceipt([], []).empty).toBe(true);
+    expect(buildReceipt([charge("a", 100, { reversedAt: "2026-12-02" }), charge("b", -100, { reversalOfId: "a" })], []).empty).toBe(true);
+  });
+
+  it("um lançamento já basta; o estornado não aparece", () => {
+    const c = buildReceipt([charge("a", 100), charge("b", 50, { reversedAt: "x" }), charge("c", -50, { reversalOfId: "b" }), pay("p", 30)], []);
+    expect(c.charges.map((e) => e.id)).toEqual(["a"]);
+    expect(c).toMatchObject({ empty: false, charged: 100, paid: 30, due: 70, waived: 0 });
+  });
+
+  it("pagamento adiantado vira crédito e devolução abate", () => {
+    expect(buildReceipt([pay("p", 100)], []).due).toBe(-100);
+    expect(buildReceipt([pay("p", 100), pay("d", -40, { isRefund: true })], [])).toMatchObject({ paid: 60, due: -60 });
+  });
+
+  it("conta pendente: aberta é devida, recebida conta como paga, baixada não é devida", () => {
+    const entries = [charge("a", 100), pay("p", 40), sent(60)];
+    const got = [{ id: "x", method: "PIX" as const, cardBrand: null, amountCents: 20, reference: null, businessDate: "2026-12-02" }];
+    expect(buildReceipt(entries, [{ number: 1, status: "ABERTA", remainingCents: 40, payments: got }])).toMatchObject({ paid: 60, due: 40, waived: 0 });
+    expect(buildReceipt(entries, [{ number: 1, status: "BAIXADA", remainingCents: 0, payments: got }])).toMatchObject({ paid: 60, due: 0, waived: 40 });
   });
 });

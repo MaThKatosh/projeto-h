@@ -3,6 +3,8 @@ import { CATEGORY_LABEL, METHOD, type Category, type Method } from "@/lib/folio/
 import { SOURCE_LABEL, type Source } from "@/lib/reservations/rules";
 import { ROLE_LABEL } from "@/lib/permissions";
 import { GENDER_LABEL, PURPOSE_LABEL, TRANSPORT_LABEL, missingFnrh } from "@/lib/guests/fnrh";
+import { getBusinessDate } from "@/lib/hotel-date";
+import { INVOICE_STATE, invoiceState } from "@/lib/billing/rules";
 import { localDayStr, localStart, type ReportDef, type ReportParams } from "@/lib/reports/engine";
 
 // ================================================================
@@ -26,8 +28,9 @@ const SECTOR_OPTIONS = [
   { value: "RECEPCAO", label: "Recepção (contas dos quartos)" },
   { value: "RESTAURANTE", label: "Restaurante" },
   { value: "PENDENTES", label: "Contas pendentes" },
+  { value: "FATURAS", label: "Faturas de empresas" },
 ];
-const SECTOR_SHORT: Record<string, string> = { RECEPCAO: "Recepção", RESTAURANTE: "Restaurante", PENDENTES: "Contas pendentes" };
+const SECTOR_SHORT: Record<string, string> = { RECEPCAO: "Recepção", RESTAURANTE: "Restaurante", PENDENTES: "Contas pendentes", FATURAS: "Faturas de empresas" };
 
 type Receipt = {
   dia: string;
@@ -48,7 +51,7 @@ type Receipt = {
 // Quem já recebeu algum pagamento (para o filtro "Usuário").
 async function paymentUsers(db: Parameters<ReportDef["run"]>[0]) {
   const users = await db.user.findMany({
-    where: { OR: [{ folioPosted: { some: { kind: "PAGAMENTO" } } }, { posPayments: { some: {} } }, { pendingPayments: { some: {} } }] },
+    where: { OR: [{ folioPosted: { some: { kind: "PAGAMENTO" } } }, { posPayments: { some: {} } }, { pendingPayments: { some: {} } }, { invoicePayments: { some: {} } }] },
     orderBy: { fullName: "asc" },
     select: { id: true, fullName: true },
   });
@@ -60,7 +63,7 @@ async function receipts(db: Parameters<ReportDef["run"]>[0], p: ReportParams): P
   const userId = p.extra?.usuario;
   const sector = p.extra?.setor;
   const common = { businessDate: byBusinessDate(p), ...(method ? { method } : {}), ...(userId ? { createdById: userId } : {}) };
-  const [folio, pos, pend] = await Promise.all([
+  const [folio, pos, pend, inv] = await Promise.all([
     !sector || sector === "RECEPCAO"
       ? db.folioEntry.findMany({
           where: { kind: "PAGAMENTO", ...common },
@@ -82,6 +85,13 @@ async function receipts(db: Parameters<ReportDef["run"]>[0], p: ReportParams): P
           select: { businessDate: true, createdAt: true, method: true, cardBrand: true, amountCents: true, reference: true, createdById: true, createdBy: { select: { fullName: true } }, pendingAccount: { select: { number: true, guest: { select: { fullName: true } } } } },
         })
       : [],
+    !sector || sector === "FATURAS"
+      ? db.invoicePayment.findMany({
+          where: common,
+          orderBy: { createdAt: "asc" },
+          select: { businessDate: true, createdAt: true, method: true, cardBrand: true, amountCents: true, reference: true, createdById: true, createdBy: { select: { fullName: true } }, reversalOfId: true, invoice: { select: { number: true, company: { select: { name: true } } } } },
+        })
+      : [],
   ]);
   const base = (x: { businessDate: Date; createdAt: Date; method: unknown; cardBrand: string | null; reference: string | null; createdById: string | null; createdBy: { fullName: string } | null; amountCents: number }, key: string) => ({
     dia: toDateStr(x.businessDate),
@@ -100,6 +110,7 @@ async function receipts(db: Parameters<ReportDef["run"]>[0], p: ReportParams): P
     ...folio.map((f) => ({ ...base(f, "RECEPCAO"), origem: `Quarto ${f.reservation.room?.number ?? "—"} · ${f.reservation.guest.fullName}`, detalhe: f.description + (f.installments && f.installments > 1 ? ` (${f.installments}x)` : "") })),
     ...pos.map((x) => ({ ...base(x, "RESTAURANTE"), origem: `Restaurante comanda nº ${x.comanda.number}`, detalhe: "Pagamento no restaurante" })),
     ...pend.map((x) => ({ ...base(x, "PENDENTES"), origem: `Conta pendente nº ${x.pendingAccount.number} · ${x.pendingAccount.guest.fullName}`, detalhe: "Recebimento de conta pendente" })),
+    ...inv.map((x) => ({ ...base(x, "FATURAS"), origem: `Fatura nº ${x.invoice.number} · ${x.invoice.company.name}`, detalhe: x.reversalOfId ? "Estorno de pagamento de fatura" : "Recebimento de fatura" })),
   ].sort((x, y) => x.hora.localeCompare(y.hora));
 }
 
@@ -505,7 +516,7 @@ export const REPORTS: ReportDef[] = [
   {
     slug: "bordero",
     title: "Borderô por forma de pagamento",
-    description: "Todos os recebimentos (quartos, restaurante e contas pendentes) no período, por forma de pagamento, usuário e setor. Filtre por forma, usuário ou setor.",
+    description: "Todos os recebimentos (quartos, restaurante, contas pendentes e faturas) no período, por forma de pagamento, usuário e setor. Filtre por forma, usuário ou setor.",
     group: "Financeiro",
     roles: [...ALL_FRONT],
     period: "range",
@@ -574,6 +585,50 @@ export const REPORTS: ReportDef[] = [
           { key: "total", label: "Total", type: "money", total: true },
         ],
         rows: [...map.values()].sort((x, y) => String(x.funcionario).localeCompare(String(y.funcionario), "pt-BR")),
+      };
+    },
+  },
+  {
+    slug: "faturas-empresas",
+    title: "Faturas de empresas",
+    description: "Faturas pelo dia da emissão: valor, recebido, o que falta e as vencidas.",
+    group: "Financeiro",
+    roles: [...MANAGEMENT],
+    period: "range",
+    defaultPeriod: "month",
+    async run(db, p) {
+      const today = await getBusinessDate(db);
+      const rows = await db.invoice.findMany({
+        where: { issueDate: byBusinessDate(p) },
+        orderBy: { number: "asc" },
+        select: { number: true, status: true, amountCents: true, issueDate: true, dueDate: true, company: { select: { name: true } }, payments: { select: { amountCents: true } } },
+      });
+      return {
+        columns: [
+          { key: "numero", label: "Fatura" },
+          { key: "empresa", label: "Empresa" },
+          { key: "emissao", label: "Emissão", type: "date" },
+          { key: "vencimento", label: "Vencimento", type: "date" },
+          { key: "situacao", label: "Situação" },
+          { key: "valor", label: "Valor", type: "money", total: true },
+          { key: "recebido", label: "Recebido", type: "money", total: true },
+          { key: "falta", label: "Falta receber", type: "money", total: true },
+        ],
+        rows: rows.map((i) => {
+          const paid = i.payments.reduce((s, x) => s + x.amountCents, 0);
+          const due = toDateStr(i.dueDate);
+          return {
+            numero: String(i.number),
+            empresa: i.company.name,
+            emissao: toDateStr(i.issueDate),
+            vencimento: due,
+            situacao: INVOICE_STATE[invoiceState(i.status, due, today)].label,
+            valor: i.status === "CANCELADA" ? 0 : i.amountCents,
+            recebido: paid,
+            falta: i.status === "ABERTA" ? i.amountCents - paid : 0,
+          };
+        }),
+        note: "Faturas canceladas aparecem com valor zero.",
       };
     },
   },

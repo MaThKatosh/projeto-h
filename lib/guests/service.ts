@@ -1,3 +1,4 @@
+import { cleanSearch } from "@/lib/text";
 import type { Db } from "@/lib/db-types";
 import { fromDateStr, toDateStr } from "@/lib/dates";
 import type { GuestInput } from "@/lib/reservations/rules";
@@ -96,7 +97,7 @@ export function guestData(input: GuestInput) {
 
 // Busca por nome, documento ou telefone (para não cadastrar duas vezes).
 export async function searchGuests(db: Db, query: string, take = 8): Promise<(GuestView & { stays: number })[]> {
-  const q = query.trim();
+  const q = cleanSearch(query);
   if (q.length < 2) return [];
   const digits = q.replace(/\D/g, "");
   const rows = await db.guest.findMany({

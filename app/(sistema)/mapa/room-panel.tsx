@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import Link from "next/link";
 import { useEffect, useState, useTransition } from "react";
 import { can, type Role } from "@/lib/permissions";
@@ -116,7 +117,7 @@ export function RoomPanel({
               {room.typeName} · {room.floor === 0 ? tr("Térreo") : tr("{0}º andar", [room.floor])}
             </div>
             <div className="mt-2 text-lg font-semibold">
-              {tr(DISPLAY[status].icon)} {tr(DISPLAY[status].label)}
+              <Icon e={DISPLAY[status].icon} /> {tr(DISPLAY[status].label)}
             </div>
             {badges(room).length > 0 && <div className="text-sm">{badges(room).map((b) => tr(b)).join(" · ")}</div>}
           </div>
@@ -165,7 +166,7 @@ export function RoomPanel({
             </h3>
             {details?.cleaning && (
               <p className="mb-2 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-900">
-                {details.cleaning.priority && <b>{tr("★ Prioridade ·")}{" "}</b>}{tr("Quarto {0} · responsável:", [tr(CLEANING_LABEL[details.cleaning.status]) ?? ""])}{" "}<b>{details.cleaning.assignedToName ?? tr("ninguém")}</b>
+                {details.cleaning.priority && <b><Rich text={tr("★ Prioridade ·")} />{" "}</b>}{tr("Quarto {0} · responsável:", [tr(CLEANING_LABEL[details.cleaning.status]) ?? ""])}{" "}<b>{details.cleaning.assignedToName ?? tr("ninguém")}</b>
               </p>
             )}
             <div className="grid grid-cols-3 gap-2">
@@ -211,7 +212,7 @@ export function RoomPanel({
                       </div>
                       <div className="text-xs text-zinc-500">
                         {tr(STATUS_LABEL[t.status])} · {t.assignedToName ?? tr("sem responsável")}
-                        {t.outOfOrder && <b className="text-red-700">{" "}{tr("· 🚫 fora de venda")}</b>}
+                        {t.outOfOrder && <b className="text-red-700">{" "}<Rich text={tr("· 🚫 fora de venda")} /></b>}
                       </div>
                     </Link>
                   </li>
@@ -221,7 +222,7 @@ export function RoomPanel({
 
             <div className="mt-2 flex flex-wrap gap-2">
               {can(role, "rooms.reportProblem") && !reporting && (
-                <button type="button" className="btn-secondary" onClick={() => setReporting(true)}>{tr("⚠ Avisar problema")}</button>
+                <button type="button" className="btn-secondary" onClick={() => setReporting(true)}><Rich text={tr("⚠ Avisar problema")} /></button>
               )}
               {canBlock && room.maintenance !== "BLOQUEADO" && (
                 <button
@@ -230,7 +231,7 @@ export function RoomPanel({
                   disabled={pending || !allowed({ field: "maintenance", value: "BLOQUEADO" })}
                   title={blockReason(room, { field: "maintenance", value: "BLOQUEADO" }) ?? tr("Tira o quarto de uso (ex.: reforma)")}
                   onClick={() => apply({ field: "maintenance", value: "BLOQUEADO" })}
-                >{tr("⛔ Bloquear quarto")}</button>
+                ><Rich text={tr("⛔ Bloquear quarto")} /></button>
               )}
               {canBlock && room.maintenance === "BLOQUEADO" && (
                 <button type="button" className="btn-secondary" disabled={pending} onClick={() => apply({ field: "maintenance", value: "OK" })}>{tr("Desbloquear")}</button>

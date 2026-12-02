@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 import Link from "next/link";
 import { addDays, formatDate, isWeekend, nightsBetween, weekday, type DateStr } from "@/lib/dates";
 import { STATUS } from "@/lib/reservations/rules";
@@ -61,7 +62,7 @@ export function ReservationGrid({ grid, today }: { grid: Grid; today: DateStr })
                   template={template}
                   label={
                     <span>
-                      <b className="text-sm">{room.number}</b> {room.blocked && <span title={tr("Bloqueado")}>⛔</span>}
+                      <b className="text-sm">{room.number}</b> {room.blocked && <span title={tr("Bloqueado")}><Icon e="⛔" /></span>}
                     </span>
                   }
                   dates={dates}
@@ -94,10 +95,9 @@ function Row({
   blocked?: boolean;
   children: React.ReactNode;
 }) {
-  const tr = tServer();
   return (
     <div className="relative grid h-9 border-b border-zinc-100" style={{ gridTemplateColumns: template }}>
-      <div className="sticky left-0 z-[5] flex items-center bg-white px-2">{tr(label)}</div>
+      <div className="sticky left-0 z-[5] flex items-center bg-white px-2">{label}</div>
       {dates.map((d, i) => (
         <div
           key={d}

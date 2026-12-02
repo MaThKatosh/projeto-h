@@ -87,7 +87,10 @@ export function toCsv(result: ReportResult, tr: (s: string) => string = (s) => s
     if (type === "percent") return String(v).replace(".", ",");
     if (type === "date") return formatDate(String(v), true);
     if (type === "datetime") return formatCell(v, "datetime");
-    return String(v);
+    // Texto começando com = + - @ viraria fórmula no Excel: o apóstrofo impede.
+    // (telefone "+55 11..." e números ficam como estão)
+    const s = String(v);
+    return /^[=+\-@\t\r]/.test(s) && !/^[+-]?[\d\s().-]*$/.test(s) ? `'${s}` : s;
   };
   const lines = [result.columns.map((c) => esc(tr(c.label))).join(";")];
   for (const r of result.rows) lines.push(result.columns.map((c) => esc(cell(r[c.key], c.type))).join(";"));

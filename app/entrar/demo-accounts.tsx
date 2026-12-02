@@ -1,5 +1,6 @@
 "use client";
 
+import { Rich } from "@/components/icon";
 import { useT } from "@/components/i18n";
 
 // Versão de teste: lista as contas para o testador escolher um cargo.
@@ -18,7 +19,7 @@ export function DemoAccounts({ accounts, password }: { accounts: { username: str
   };
   return (
     <div className="mt-6 rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-      <div className="font-semibold text-amber-900">{tr("🧪 Versão de teste — escolha um cargo para entrar")}</div>
+      <div className="font-semibold text-amber-900"><Rich text={tr("🧪 Versão de teste — escolha um cargo para entrar")} /></div>
       <p className="mb-2 text-xs text-amber-800">{tr("Senha de todas as contas: {0}. Os dados são fictícios.", [password])}</p>
       <div className="grid grid-cols-1 gap-1">
         {accounts.map((a) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -51,8 +52,8 @@ export function FloorBoard({
           <Stat label={tr("Mesas ocupadas")} value={`${busy} de ${tables.length}`} />
           <Stat label={tr("Na cozinha")} value={String(pendingKitchen)} />
           <Stat label={tr("Prontos p/ levar")} value={String(readyToServe)} warn={readyToServe > 0} />
-          {canKitchen && <Link href="/cozinha" className="btn-secondary py-3">{tr("👨‍🍳 Cozinha")}</Link>}
-          {canMenu && <Link href="/cardapio" className="btn-secondary py-3">{tr("📋 Cardápio")}</Link>}
+          {canKitchen && <Link href="/cozinha" className="btn-secondary py-3"><Rich text={tr("👨‍🍳 Cozinha")} /></Link>}
+          {canMenu && <Link href="/cardapio" className="btn-secondary py-3"><Rich text={tr("📋 Cardápio")} /></Link>}
         </div>
       </div>
 
@@ -85,7 +86,7 @@ export function FloorBoard({
           <h2 className="font-semibold">{tr("Balcão e serviço de quarto")}</h2>
           <div className="flex gap-2">
             <button type="button" className="btn-secondary" onClick={() => setOpening({ tableId: null, tableName: null })}>{tr("+ Comanda no balcão")}</button>
-            <button type="button" className="btn-secondary" onClick={() => setOpening({ tableId: null, tableName: null, roomService: true })}>{tr("🛎 Serviço de quarto")}</button>
+            <button type="button" className="btn-secondary" onClick={() => setOpening({ tableId: null, tableName: null, roomService: true })}><Rich text={tr("🛎 Serviço de quarto")} /></button>
           </div>
         </div>
         <div className="grid grid-cols-[repeat(auto-fill,minmax(9rem,1fr))] gap-3">
@@ -109,12 +110,12 @@ function TableCard({ title, c, now }: { title: string; c: ComandaView; now: numb
     <Link href={`/restaurante/comanda/${c.id}`} className={`flex min-h-28 flex-col rounded-2xl border-b-4 p-3 text-white shadow-sm hover:-translate-y-0.5 ${ready ? "border-emerald-700 bg-emerald-600" : "border-orange-700 bg-orange-500"}`}>
       <span className="text-xl leading-tight font-black">{tr(title)}</span>
       <span className="text-xs opacity-90">{tr("nº {0} · {1} pess. · {2}", [c.number, c.people, since(c.openedAt, now, tr)])}</span>
-      {c.guest && <span className="truncate text-xs">🛏 {c.guest.room} {c.guest.name.split(" ")[0]}</span>}
+      {c.guest && <span className="truncate text-xs"><Icon e="🛏" /> {c.guest.room} {c.guest.name.split(" ")[0]}</span>}
       <span className="mt-auto text-lg font-bold">{formatBRL(c.totals.total)}</span>
       {(ready > 0 || cooking > 0) && (
-        <span className="text-[11px] font-semibold">
-          {ready > 0 && tr("✓ {0} pronto(s) ", [ready])}
-          {cooking > 0 && tr("⏳ {0} na cozinha", [cooking])}
+        <span className="text-xs font-semibold">
+          {ready > 0 && <Rich text={tr("✓ {0} pronto(s) ", [ready])} />}
+          {cooking > 0 && <Rich text={tr("⏳ {0} na cozinha", [cooking])} />}
         </span>
       )}
     </Link>

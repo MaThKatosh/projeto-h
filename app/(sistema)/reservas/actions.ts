@@ -14,6 +14,7 @@ import { searchGuests } from "@/lib/guests/service";
 import * as svc from "@/lib/reservations/service";
 import * as folio from "@/lib/folio/service";
 import { sendToPending } from "@/lib/pending/service";
+import * as billing from "@/lib/billing/service";
 
 export type ActionResult = { ok: boolean; error?: string; fieldErrors?: FieldErrors; id?: string; number?: number };
 
@@ -169,6 +170,19 @@ export async function addPaymentAction(reservationId: string, input: unknown) {
 // Hóspede sai devendo: cobranças escolhidas viram conta pendente.
 export async function sendToPendingAction(reservationId: string, input: unknown) {
   return run((db, u) => sendToPending(db, u, reservationId, input));
+}
+
+// A empresa paga (faturamento).
+export async function setReservationCompanyAction(reservationId: string, companyId: string | null) {
+  return run((db, u) => billing.setReservationCompany(db, u, reservationId, companyId));
+}
+
+export async function billToCompanyAction(reservationId: string, input: unknown) {
+  return run((db, u) => billing.billToCompany(db, u, reservationId, input));
+}
+
+export async function cancelBillAction(billId: string, reason: string) {
+  return run((db, u) => billing.cancelBill(db, u, billId, reason));
 }
 
 export async function refundAction(reservationId: string, input: unknown) {

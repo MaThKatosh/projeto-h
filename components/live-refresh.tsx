@@ -24,8 +24,8 @@ export function LiveDot({ connected }: { connected: boolean }) {
   const tr = useT();
   return (
     <span className="flex items-center gap-2 text-sm text-zinc-500">
-      <span className={`inline-block h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "animate-pulse bg-red-500"}`} />
-      {connected ? tr("Ao vivo") : tr("Reconectando...")}
+      <span className={`inline-block h-2 w-2 rounded-full ${connected ? "bg-emerald-500" : "bg-amber-400"}`} />
+      {connected ? tr("Ao vivo") : tr("Atualiza a cada 10 s")}
     </span>
   );
 }

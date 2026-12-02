@@ -1,4 +1,5 @@
 import type { Db } from "@/lib/db-types";
+import { lockFolio, STALE_BALANCE } from "@/lib/locks";
 import type { Failure, SessionUser } from "@/lib/auth/service";
 import { fieldErrors } from "@/lib/auth/validation";
 import { audit } from "@/lib/audit";
@@ -12,7 +13,10 @@ import {
   chargeSchema,
   effectiveCheckOut,
   folioTotals,
-  issFor,
+  looksLikeCardNumber,
+  CARD_NUMBER_ERROR,
+  MAX_ENTRY_CENTS,
+  splitNight,
   METHOD,
   nightsToPost,
   paymentSchema,
@@ -31,9 +35,10 @@ type Result<T = object> = ({ ok: true } & T) | Failure;
 
 export type FolioEntryView = {
   id: string;
-  kind: "COBRANCA" | "PAGAMENTO" | "PENDENTE";
+  kind: "COBRANCA" | "PAGAMENTO" | "PENDENTE" | "FATURADO";
   category: Category | null;
   method: Method | null;
+  cardBrand: string | null;
   description: string;
   quantity: number;
   unitCents: number | null;
@@ -56,6 +61,7 @@ export type FolioView = {
   charges: number;
   payments: number;
   balance: number;
+  billed: number; // parte que uma empresa paga
   // Noites já vencidas e ainda não lançadas (antes de hoje).
   pendingNights: DateStr[];
   // Noites que faltam para FECHAR a conta se o hóspede sair hoje.
@@ -69,6 +75,7 @@ const entrySelect = {
   kind: true,
   category: true,
   method: true,
+  cardBrand: true,
   description: true,
   quantity: true,
   unitCents: true,
@@ -98,6 +105,7 @@ function toView(e: EntryRow): FolioEntryView {
     kind: e.kind,
     category: e.category,
     method: e.method,
+    cardBrand: e.cardBrand,
     description: e.description,
     quantity: e.quantity,
     unitCents: e.unitCents,
@@ -135,22 +143,31 @@ async function stayInfo(db: Db, reservationId: string) {
       dailyCents: true,
       chargeIss: true,
       issBasisPoints: true,
-      vehicles: { select: { plate: true, enteredAt: true, exitedAt: true } },
+      issIncluded: true,
+      vehicles: { select: { plate: true, enteredAt: true, exitedAt: true, enteredDay: true, exitedDay: true } },
     },
   });
 }
 
 type Stay = NonNullable<Awaited<ReturnType<typeof stayInfo>>>;
 
+// Dias em que o carro entrou e saiu, pela data do SISTEMA (registros antigos
+// não têm: vale o calendário).
+function vehicleDays(v: Stay["vehicles"][number]): [DateStr, DateStr | null] {
+  const entered = v.enteredDay ? toDateStr(v.enteredDay) : localToday(v.enteredAt);
+  const exited = v.exitedAt ? (v.exitedDay ? toDateStr(v.exitedDay) : localToday(v.exitedAt)) : null;
+  return [entered, exited];
+}
+
 // O que seria lançado para cada noite.
 function nightCharges(stay: Stay, night: DateStr, parkingDaily: number) {
+  const { daily, iss } = splitNight(stay.dailyCents, stay.chargeIss, stay.issBasisPoints, stay.issIncluded);
   const list: { category: Category; description: string; amountCents: number }[] = [
-    { category: "DIARIA", description: `Diária ${formatDate(night)}`, amountCents: stay.dailyCents },
+    { category: "DIARIA", description: `Diária ${formatDate(night)}`, amountCents: daily },
   ];
-  const iss = issFor(stay.dailyCents, stay.chargeIss, stay.issBasisPoints);
-  if (iss > 0) list.push({ category: "ISS", description: `ISS sobre diária ${formatDate(night)}`, amountCents: iss });
+  if (iss > 0) list.push({ category: "ISS", description: `ISS ${stay.issIncluded ? "incluso na" : "sobre"} diária ${formatDate(night)}`, amountCents: iss });
   if (parkingDaily > 0) {
-    const cars = stay.vehicles.filter((v) => vehicleOnNight(localToday(v.enteredAt), v.exitedAt ? localToday(v.exitedAt) : null, night));
+    const cars = stay.vehicles.filter((v) => vehicleOnNight(...vehicleDays(v), night));
     for (const v of cars) {
       list.push({ category: "ESTACIONAMENTO", description: `Estacionamento ${v.plate} ${formatDate(night)}`, amountCents: parkingDaily });
     }
@@ -179,7 +196,8 @@ export async function getFolio(db: Db, reservationId: string): Promise<FolioView
     .flatMap((n) => nightCharges(stay, n, parkingDaily))
     .reduce((s, c) => s + c.amountCents, 0);
 
-  return { entries: rows.map(toView), ...totals, pendingNights, checkoutNights, checkoutPreview, parkingDailyCents: parkingDaily };
+  const billed = rows.reduce((s, e) => s + (e.kind === "FATURADO" ? e.amountCents : 0), 0);
+  return { entries: rows.map(toView), ...totals, payments: totals.payments - billed, billed, pendingNights, checkoutNights, checkoutPreview, parkingDailyCents: parkingDaily };
 }
 
 // ----------------------------------------------------------------
@@ -205,6 +223,7 @@ export async function postNights(
   until: DateStr,
   opts: { auditRunId?: string } = {}
 ) {
+  await lockFolio(db, reservationId);
   const [stay, rows, today, parkingDaily] = await Promise.all([
     stayInfo(db, reservationId),
     loadEntries(db, reservationId),
@@ -268,10 +287,12 @@ export async function postOutletCharge(
   reservationId: string,
   charge: { category: Category; description: string; quantity: number; unitCents: number }
 ): Promise<string | null> {
+  await lockFolio(db, reservationId);
   const r = await db.reservation.findUnique({ where: { id: reservationId }, select: { status: true } });
   if (!r || r.status !== "HOSPEDADA") return "Só dá para lançar na conta de um hóspede que está na casa.";
   const amount = charge.quantity * charge.unitCents;
   if (amount <= 0) return null;
+  if (amount > MAX_ENTRY_CENTS) return "Valor alto demais para um lançamento só.";
   await db.folioEntry.create({
     data: {
       reservationId,
@@ -293,6 +314,7 @@ export async function postOutletCharge(
 // ----------------------------------------------------------------
 
 async function openFolio(db: Db, reservationId: string, allowConfirmed: boolean) {
+  await lockFolio(db, reservationId);
   const r = await db.reservation.findUnique({ where: { id: reservationId }, select: { status: true } });
   if (!r) return "Reserva não encontrada.";
   if (r.status === "HOSPEDADA") return null;
@@ -338,14 +360,14 @@ export async function addPayment(db: Db, actor: SessionUser, reservationId: stri
   const closed = await openFolio(db, reservationId, true);
   if (closed) return { ok: false, error: closed };
 
-  const { method, amount, reference, installments, cardBrand } = parsed.data;
+  const { method, amount, reference, installments, cardBrand, expectedBalance } = parsed.data;
+  // Outro aparelho já mexeu na conta? Então o valor na tela está velho.
+  if (expectedBalance !== undefined && folioTotals(await loadEntries(db, reservationId)).balance !== expectedBalance) {
+    return { ok: false, error: STALE_BALANCE };
+  }
   const choice = await checkPaymentChoice(db, method, cardBrand);
   if (choice) return { ok: false, error: choice };
   const isCard = method === "CREDITO" || method === "DEBITO";
-  if ((method === "CREDITO" || method === "DEBITO") && reference && /\d{12,}/.test(reference.replace(/\D/g, ""))) {
-    // Proteção: nunca guardar número de cartão.
-    return { ok: false, error: "Revise os campos destacados.", fieldErrors: { reference: ["Não digite o número do cartão. Use só o NSU ou o código de autorização."] } };
-  }
   await db.folioEntry.create({
     data: {
       reservationId,
@@ -371,6 +393,8 @@ export async function refund(db: Db, actor: SessionUser, reservationId: string, 
   if (no) return no;
   const parsed = refundSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Revise os campos destacados.", fieldErrors: fieldErrors(parsed.error) };
+  if (looksLikeCardNumber(parsed.data.reason)) return { ok: false, error: CARD_NUMBER_ERROR, fieldErrors: { reason: [CARD_NUMBER_ERROR] } };
+  await lockFolio(db, reservationId);
   const r = await db.reservation.findUnique({ where: { id: reservationId }, select: { status: true } });
   if (!r || r.status === "FINALIZADA") return { ok: false, error: "Conta encerrada." };
 
@@ -406,6 +430,8 @@ export async function reverseEntry(db: Db, actor: SessionUser, entryId: string, 
   const parsed = reverseSchema.safeParse(reason);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
 
+  const owner = await db.folioEntry.findUnique({ where: { id: entryId }, select: { reservationId: true } });
+  if (owner) await lockFolio(db, owner.reservationId);
   const e = await db.folioEntry.findUnique({
     where: { id: entryId },
     select: {
@@ -427,14 +453,44 @@ export async function reverseEntry(db: Db, actor: SessionUser, entryId: string, 
   if (e.reversalOfId) return { ok: false, error: "Isto já é um estorno; não se estorna um estorno." };
   if (e.reversedAt) return { ok: false, error: "Este lançamento já foi estornado." };
   if (e.kind === "PENDENTE") return { ok: false, error: "Este valor está numa conta pendente: receba ou dê baixa por lá (Financeiro → Contas pendentes)." };
+  if (e.kind === "FATURADO") return { ok: false, error: "Este valor foi faturado para uma empresa: use “Desfazer” no faturamento da conta." };
   if (e.reservation.status === "FINALIZADA" || e.reservation.status === "CANCELADA" || e.reservation.status === "NO_SHOW") {
     return { ok: false, error: "Conta encerrada: não dá para estornar depois do check-out." };
   }
+
+  // Cobrança que já virou conta pendente: estornar aqui baixaria o saldo duas vezes.
+  const where = await entryLockedBy(db, e.reservationId, [e.id]);
+  if (where) return { ok: false, error: `Esta cobrança está ${where}. Resolva por lá antes de estornar.` };
 
   await reverseRaw(db, actor.id, e.id, parsed.data);
   await event(db, e.reservationId, actor.id, "estorno", `${e.description} (${formatBRL(e.amountCents)}): ${parsed.data}`);
   await audit(db, "folio.reverse", { userId: actor.id, metadata: { entryId, amount: e.amountCents, reason: parsed.data } });
   return { ok: true, reservationId: e.reservationId };
+}
+
+// Número da conta pendente que contém algum desses lançamentos (ou null).
+async function pendingNumberFor(db: Db, reservationId: string, entryIds: string[]): Promise<number | null> {
+  const rows = await db.pendingAccount.findMany({ where: { reservationId }, select: { number: true, items: true } });
+  const hit = rows.find((p) => ((p.items as { entryId?: string }[]) ?? []).some((i) => i.entryId && entryIds.includes(i.entryId)));
+  return hit?.number ?? null;
+}
+
+// Onde a cobrança está presa: conta pendente ou faturamento (ou null).
+export async function entryLockedBy(db: Db, reservationId: string, entryIds: string[]): Promise<string | null> {
+  const pending = await pendingNumberFor(db, reservationId, entryIds);
+  if (pending) return `na conta pendente nº ${pending}`;
+  const bills = await db.companyBill.findMany({ where: { reservationId, canceledAt: null }, select: { number: true, items: true, company: { select: { name: true } } } });
+  const hit = bills.find((b) => ((b.items as { entryId?: string }[]) ?? []).some((i) => i.entryId && entryIds.includes(i.entryId)));
+  return hit ? `no faturamento nº ${hit.number} (${hit.company.name})` : null;
+}
+
+// Cobranças que já foram para conta pendente ou para uma empresa.
+export async function lockedEntryIds(db: Db, reservationId: string): Promise<string[]> {
+  const [pend, bills] = await Promise.all([
+    db.pendingAccount.findMany({ where: { reservationId }, select: { items: true } }),
+    db.companyBill.findMany({ where: { reservationId, canceledAt: null }, select: { items: true } }),
+  ]);
+  return [...pend, ...bills].flatMap((x) => ((x.items as { entryId?: string }[]) ?? []).map((i) => i.entryId).filter((i): i is string => Boolean(i)));
 }
 
 // ----------------------------------------------------------------

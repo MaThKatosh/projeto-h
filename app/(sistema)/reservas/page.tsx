@@ -1,3 +1,4 @@
+import { Rich } from "@/components/icon";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
@@ -46,13 +47,13 @@ export default async function ReservasPage({
         </div>
         <div className="flex flex-wrap gap-2">
           <div className="flex rounded-lg bg-white p-1 shadow-sm">
-            <Link href="/reservas?ver=grade" className={`rounded-md px-3 py-1.5 text-sm ${view === "grade" ? "bg-blue-600 text-white" : ""}`}>{tr("▦ Mapa de reservas")}</Link>
-            <Link href="/reservas?ver=lista" className={`rounded-md px-3 py-1.5 text-sm ${view === "lista" ? "bg-blue-600 text-white" : ""}`}>{tr("☰ Lista")}</Link>
+            <Link href="/reservas?ver=grade" className={`rounded-md px-3 py-1.5 text-sm ${view === "grade" ? "bg-blue-600 text-white" : ""}`}><Rich text={tr("▦ Mapa de reservas")} /></Link>
+            <Link href="/reservas?ver=lista" className={`rounded-md px-3 py-1.5 text-sm ${view === "lista" ? "bg-blue-600 text-white" : ""}`}><Rich text={tr("☰ Lista")} /></Link>
           </div>
           {can(user.role, "reservations.manage") && (
             <>
-              <Link href="/reservas/importar" className="btn-secondary">{tr("⇪ Importar do portal")}</Link>
-              <Link href="/reservas/nova?direto=1" className="btn-secondary">{tr("🛎 Entrada direta")}</Link>
+              <Link href="/reservas/importar" className="btn-secondary"><Rich text={tr("⇪ Importar do portal")} /></Link>
+              <Link href="/reservas/nova?direto=1" className="btn-secondary"><Rich text={tr("🛎 Entrada direta")} /></Link>
               <Link href="/reservas/nova" className="btn-primary">{tr("+ Nova reserva")}</Link>
             </>
           )}

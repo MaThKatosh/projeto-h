@@ -5,7 +5,7 @@ import { can } from "@/lib/permissions";
 import { addDays, formatDate, fromDateStr, localToday, toDateStr, type DateStr } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { getBusinessDate } from "@/lib/hotel-date";
-import { postNights, previewNights, reverseRaw } from "@/lib/folio/service";
+import { entryLockedBy, postNights, previewNights, reverseRaw } from "@/lib/folio/service";
 
 // ================================================================
 // AUDITORIA NOTURNA
@@ -113,13 +113,14 @@ export async function runAudit(db: Db, actor: SessionUser): Promise<({ ok: true;
   }
 
   // 2. Números do dia
-  const [roomsAvailable, charges, lodging, payments, pos, pend] = await Promise.all([
+  const [roomsAvailable, charges, lodging, payments, pos, pend, inv] = await Promise.all([
     db.room.count({ where: { active: true, maintenance: { notIn: ["BLOQUEADO", "EM_MANUTENCAO"] } } }),
     db.folioEntry.aggregate({ where: { businessDate: day, kind: "COBRANCA" }, _sum: { amountCents: true } }),
     db.folioEntry.aggregate({ where: { businessDate: day, kind: "COBRANCA", category: "DIARIA" }, _sum: { amountCents: true } }),
     db.folioEntry.aggregate({ where: { businessDate: day, kind: "PAGAMENTO" }, _sum: { amountCents: true } }),
     db.posPayment.aggregate({ where: { businessDate: day }, _sum: { amountCents: true } }),
     db.pendingPayment.aggregate({ where: { businessDate: day }, _sum: { amountCents: true } }),
+    db.invoicePayment.aggregate({ where: { businessDate: day }, _sum: { amountCents: true } }),
   ]);
   const guests = inHouse.reduce((s, r) => s + r.adults + r.children, 0);
 
@@ -134,7 +135,7 @@ export async function runAudit(db: Db, actor: SessionUser): Promise<({ ok: true;
       guests,
       lodgingCents: lodging._sum.amountCents ?? 0,
       revenueCents: charges._sum.amountCents ?? 0,
-      receivedCents: (payments._sum.amountCents ?? 0) + (pos._sum.amountCents ?? 0) + (pend._sum.amountCents ?? 0),
+      receivedCents: (payments._sum.amountCents ?? 0) + (pos._sum.amountCents ?? 0) + (pend._sum.amountCents ?? 0) + (inv._sum.amountCents ?? 0),
       summary: { openComandas: check.openComandas.length },
     },
   });
@@ -215,6 +216,16 @@ export async function undoLastAudit(db: Db, actor: SessionUser, reason: unknown)
       ok: false,
       error: `${closed.reservation.guest.fullName} (reserva nº ${closed.reservation.number}) já fez check-out depois da auditoria. Desfaça esse check-out primeiro.`,
     };
+  }
+
+  for (const e of entries) {
+    const where = await entryLockedBy(db, e.reservationId, [e.id]);
+    if (where) {
+      return {
+        ok: false,
+        error: `A diária de ${e.reservation.guest.fullName} (reserva nº ${e.reservation.number}) já está ${where}. A auditoria não pode mais ser desfeita.`,
+      };
+    }
   }
 
   // Check-in feito depois da auditoria tem entrada na data nova: voltaria

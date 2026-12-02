@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -91,14 +92,14 @@ export function PendingCard({
       <p className="mt-1 text-xs text-zinc-500">{tr("Motivo:")} {p.reason}</p>
       {p.payments.map((x) => (
         <p key={x.id} className="text-xs text-emerald-700">
-          ✓ {formatDate(x.businessDate)} · {tr(METHOD[x.method].label)}{x.cardBrand ? ` ${x.cardBrand}` : ""} · {formatBRL(x.amountCents)}{x.userName ? ` · ${x.userName}` : ""}
+          <Icon e="✓" /> {formatDate(x.businessDate)} · {tr(METHOD[x.method].label)}{x.cardBrand ? ` ${x.cardBrand}` : ""} · {formatBRL(x.amountCents)}{x.userName ? ` · ${x.userName}` : ""}
         </p>
       ))}
       {p.status === "BAIXADA" && <p className="text-xs text-zinc-600">{tr("Baixa por {0}: {1}", [p.closedByName ?? "—", p.closeReason ?? ""])}</p>}
 
       {p.status === "ABERTA" && (
         <div className="mt-3 flex flex-wrap gap-2">
-          {canReceive && mode !== "receber" && <button className="btn bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setMode("receber")}>{tr("💵 Receber")}</button>}
+          {canReceive && mode !== "receber" && <button className="btn bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setMode("receber")}><Rich text={tr("💵 Receber")} /></button>}
           {canWriteOff && mode !== "baixar" && <button className="btn-secondary" onClick={() => setMode("baixar")}>{tr("Dar baixa (perda)")}</button>}
         </div>
       )}
@@ -108,7 +109,7 @@ export function PendingCard({
           className="mt-3 space-y-3 rounded-lg bg-zinc-50 p-3"
           onSubmit={(e) => {
             e.preventDefault();
-            run(() => receivePendingAction(p.id, { method, amount, reference, cardBrand: brand }), "Pagamento registrado.");
+            run(() => receivePendingAction(p.id, { method, amount, reference, cardBrand: brand, expectedBalance: p.remainingCents }), "Pagamento registrado.");
           }}
         >
           <PaymentPicker options={paymentOptions} method={method} onMethod={setMethod} brand={brand} onBrand={setBrand} small />

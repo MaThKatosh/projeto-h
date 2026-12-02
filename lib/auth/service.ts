@@ -33,20 +33,29 @@ const userSelect = { id: true, username: true, fullName: true, role: true } as c
 
 // ----------------------------------------------------------------
 // Limite de tentativas de login (em memória: o sistema roda num único
-// servidor no hotel). 8 erros em 15 minutos por usuário+IP.
+// servidor no hotel). 8 erros em 15 minutos por usuário+IP, e 40 por
+// usuário somando todos os IPs (quem troca de IP também é barrado).
 // ----------------------------------------------------------------
 
 const LOGIN_WINDOW_MS = 15 * 60 * 1000;
 const LOGIN_MAX_FAILURES = 8;
+const LOGIN_MAX_PER_USER = 40;
+const LOGIN_MAX_KEYS = 5000;
 const loginFailures = new Map<string, { count: number; since: number }>();
 
-function tooManyFailures(key: string, now: number): boolean {
+function tooManyFailures(key: string, now: number, max = LOGIN_MAX_FAILURES): boolean {
   const entry = loginFailures.get(key);
   if (!entry || now - entry.since > LOGIN_WINDOW_MS) return false;
-  return entry.count >= LOGIN_MAX_FAILURES;
+  return entry.count >= max;
 }
 
 function registerFailure(key: string, now: number) {
+  // Não deixa a lista crescer para sempre.
+  if (loginFailures.size >= LOGIN_MAX_KEYS) {
+    for (const [k, e] of loginFailures) if (now - e.since > LOGIN_WINDOW_MS) loginFailures.delete(k);
+    const oldest = loginFailures.keys().next().value;
+    if (loginFailures.size >= LOGIN_MAX_KEYS && oldest !== undefined) loginFailures.delete(oldest);
+  }
   const entry = loginFailures.get(key);
   if (!entry || now - entry.since > LOGIN_WINDOW_MS) {
     loginFailures.set(key, { count: 1, since: now });
@@ -139,7 +148,8 @@ export async function authenticate(
   const key = `${username}|${meta.ipAddress ?? "?"}`;
   const now = Date.now();
 
-  if (tooManyFailures(key, now)) {
+  const userKey = `${username}|*`;
+  if (tooManyFailures(key, now) || tooManyFailures(userKey, now, LOGIN_MAX_PER_USER)) {
     await audit(db, "auth.login.blocked", { ipAddress: meta.ipAddress, metadata: { username } });
     return { ok: false, error: "Muitas tentativas erradas. Aguarde 15 minutos ou peça ajuda ao gerente." };
   }
@@ -155,6 +165,7 @@ export async function authenticate(
 
   if (!user || !valid || !user.active) {
     registerFailure(key, now);
+    registerFailure(userKey, now);
     await audit(db, "auth.login.failure", {
       userId: user?.id,
       ipAddress: meta.ipAddress,
@@ -164,6 +175,7 @@ export async function authenticate(
   }
 
   loginFailures.delete(key);
+  loginFailures.delete(userKey);
   await db.user.update({ where: { id: user.id }, data: { lastLoginAt: new Date() } });
   const token = await createSession(db, user.id, meta);
   await audit(db, "auth.login.success", { userId: user.id, ipAddress: meta.ipAddress });

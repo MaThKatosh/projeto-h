@@ -40,8 +40,9 @@ export const METHOD: Record<Method, { label: string; icon: string; color: string
 // Saldo
 // ----------------------------------------------------------------
 
-// PENDENTE = parte da conta enviada para uma conta pendente (abate o saldo, não é recebimento).
-export type EntryLike = { kind: "COBRANCA" | "PAGAMENTO" | "PENDENTE"; amountCents: number };
+// PENDENTE = parte enviada para uma conta pendente; FATURADO = parte que uma
+// empresa vai pagar. Abatem o saldo, mas não são recebimento.
+export type EntryLike = { kind: "COBRANCA" | "PAGAMENTO" | "PENDENTE" | "FATURADO"; amountCents: number };
 
 export function folioTotals(entries: EntryLike[]) {
   let charges = 0;
@@ -51,6 +52,56 @@ export function folioTotals(entries: EntryLike[]) {
     else payments += e.amountCents;
   }
   return { charges, payments, balance: charges - payments };
+}
+
+// ----------------------------------------------------------------
+// Comprovante provisório do hóspede
+// ----------------------------------------------------------------
+
+type ReceiptEntry = {
+  id: string;
+  kind: "COBRANCA" | "PAGAMENTO" | "PENDENTE" | "FATURADO";
+  category: Category | null;
+  method: Method | null;
+  cardBrand: string | null;
+  description: string;
+  quantity: number;
+  unitCents: number | null;
+  amountCents: number;
+  reference: string | null;
+  installments: number | null;
+  isRefund: boolean;
+  businessDate: DateStr;
+  reversalOfId: string | null;
+  reversedAt: string | null;
+};
+type ReceiptPending = {
+  number: number;
+  status: "ABERTA" | "QUITADA" | "BAIXADA";
+  remainingCents: number;
+  payments: { id: string; method: Method; cardBrand: string | null; amountCents: number; reference: string | null; businessDate: DateStr }[];
+};
+
+// Estornos se anulam: o lançamento e o estorno dele ficam de fora.
+export function activeEntries<T extends { reversalOfId: string | null; reversedAt: string | null }>(entries: T[]): T[] {
+  return entries.filter((e) => !e.reversalOfId && !e.reversedAt);
+}
+
+export function buildReceipt(entries: ReceiptEntry[], pendings: ReceiptPending[]) {
+  const active = activeEntries(entries);
+  const charges = active.filter((e) => e.kind === "COBRANCA");
+  const payments = [
+    ...active.flatMap((e) => (e.kind === "PAGAMENTO" && e.method ? [{ ...e, method: e.method, pendingNumber: null as number | null }] : [])),
+    // pago depois, pela conta pendente
+    ...pendings.flatMap((p) => p.payments.map((x) => ({ ...x, installments: null, isRefund: false, pendingNumber: p.number as number | null }))),
+  ];
+  const sum = (l: { amountCents: number }[]) => l.reduce((s, x) => s + x.amountCents, 0);
+  const charged = sum(charges);
+  const paid = sum(payments);
+  // Conta pendente em aberto ainda é devida; a que o hotel baixou, não.
+  const due = folioTotals(entries).balance + pendings.reduce((s, p) => s + (p.status === "ABERTA" ? p.remainingCents : 0), 0);
+  const billed = active.filter((e) => e.kind === "FATURADO");
+  return { empty: active.length === 0, charges, payments, billed, charged, paid, waived: charged - paid - sum(billed) - due, due };
 }
 
 // ----------------------------------------------------------------
@@ -73,6 +124,28 @@ export function nightsToPost(from: DateStr, until: DateStr, posted: Set<DateStr>
 export function issFor(dailyCents: number, chargeIss: boolean, issBasisPoints: number) {
   return chargeIss ? Math.round((dailyCents * issBasisPoints) / 10_000) : 0;
 }
+
+// Uma noite, separada em diária e ISS.
+// Por fora: o ISS soma à diária. Incluso: o hóspede paga só o preço
+// combinado, e o ISS (alíquota sobre esse preço) sai de dentro dele.
+export function splitNight(dailyCents: number, chargeIss: boolean, issBasisPoints: number, issIncluded: boolean) {
+  const iss = issFor(dailyCents, chargeIss, issBasisPoints);
+  return issIncluded ? { daily: dailyCents - iss, iss } : { daily: dailyCents, iss };
+}
+
+// Texto com cara de número de cartão? (nunca guardamos)
+// No cartão vale a regra dura (12+ dígitos). Nas outras formas, só um
+// número solto de 13 a 19 dígitos — o código do Pix tem letras e passa.
+export function looksLikeCardNumber(text: string | null | undefined, method?: string): boolean {
+  if (!text) return false;
+  if (method === "CREDITO" || method === "DEBITO") return /\d{12,}/.test(text.replace(/\D/g, ""));
+  return /(?<![a-z0-9])\d{13,19}(?![a-z0-9])/i.test(text.replace(/(?<=\d)[\s.\-/]+(?=\d)/g, ""));
+}
+
+export const CARD_NUMBER_ERROR = "Não digite o número do cartão. Use só o NSU ou o código de autorização.";
+
+// Maior valor de um lançamento: R$ 1.000.000,00.
+export const MAX_ENTRY_CENTS = 100_000_000;
 
 // Veículo estava na garagem naquela noite? (datas locais "AAAA-MM-DD")
 export function vehicleOnNight(enteredDay: DateStr, exitedDay: DateStr | null, night: DateStr) {
@@ -98,15 +171,17 @@ export const chargeSchema = z.object({
   description: z.string().trim().min(2, "Descreva a cobrança.").max(120),
   quantity: z.coerce.number().int().min(1, "Quantidade mínima 1.").max(999),
   unit: cents(1),
-});
+}).refine((d) => d.quantity * d.unit <= MAX_ENTRY_CENTS, { path: ["unit"], message: "Valor total alto demais (máximo R$ 1.000.000,00 por lançamento)." });
 
 export const paymentSchema = z.object({
   method: z.enum(METHODS, { error: "Escolha a forma de pagamento." }),
   amount: cents(1),
   reference: z.string().trim().max(60).optional().transform((v) => v || null),
   installments: z.coerce.number().int().min(1).max(12).optional(),
+  // Saldo que a tela mostrava (para perceber mudança feita em outro aparelho).
+  expectedBalance: z.number().int().optional(),
   cardBrand: z.string().trim().max(30).optional().transform((v) => v || null),
-});
+}).refine((d) => !looksLikeCardNumber(d.reference, d.method), { path: ["reference"], message: CARD_NUMBER_ERROR });
 
 export const refundSchema = z.object({
   method: z.enum(METHODS, { error: "Escolha como devolver." }),

@@ -52,6 +52,7 @@ export type Permission =
   | "finance.view" // ver contas e o financeiro (borderô)
   | "finance.post" // lançar cobranças e receber pagamentos
   | "finance.reverse" // estornar lançamentos
+  | "billing.manage" // empresas, limite e emissão de faturas
   | "restaurant.use" // abrir comanda, pedir, receber, lançar no quarto
   | "restaurant.cancel" // cancelar item já preparado ou comanda com itens
   | "kitchen.view" // tela da cozinha
@@ -83,6 +84,7 @@ const PERMISSIONS: Record<Permission, readonly Role[]> = {
   "finance.view": ["ADMIN", "GERENTE", "RECEPCAO"],
   "finance.post": ["ADMIN", "GERENTE", "RECEPCAO"],
   "finance.reverse": ["ADMIN", "GERENTE"],
+  "billing.manage": ["ADMIN", "GERENTE"],
   "restaurant.use": ["ADMIN", "GERENTE", "RECEPCAO", "RESTAURANTE"],
   "restaurant.cancel": ["ADMIN", "GERENTE"],
   "kitchen.view": ["ADMIN", "GERENTE", "RESTAURANTE"],

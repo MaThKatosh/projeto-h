@@ -10,6 +10,8 @@ const allowedDevOrigins = (process.env.ALLOWED_DEV_ORIGINS ?? "")
 
 const nextConfig: NextConfig = {
   // Testes de ponta a ponta montam numa pasta separada para não atrapalhar o dev.
+  // Programa para Windows: servidor enxuto, sem precisar do projeto inteiro.
+  output: process.env.NEXT_OUTPUT === "standalone" ? "standalone" : undefined,
   distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins,
   // Não repassar o console do navegador para o servidor: neste Windows o

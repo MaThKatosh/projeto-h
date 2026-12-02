@@ -54,7 +54,20 @@ Arquivo gerado de `lib/help/content.ts` — edite lá e rode `npx tsx scripts/ge
 1. Na reserva, a Conta mostra cobranças (diárias, ISS, garagem, frigobar, restaurante) e pagamentos.
 2. 💵 Receber pagamento: escolha a forma (e a bandeira no cartão). Nunca digite o número do cartão — só o NSU.
 3. + Lançar cobrança para extras (lavanderia, danos...).
-4. Lançou errado? O gerente usa "estornar" com o motivo (nada é apagado, fica registrado).
+4. 🖨 Comprovante: imprime o que foi cobrado e pago até agora, para dar ao hóspede. É provisório e não substitui a nota fiscal.
+5. Lançou errado? O gerente usa "estornar" com o motivo (nada é apagado, fica registrado).
+
+## 🏢 Faturar para empresas
+
+*Para: Admin, Gerente, Recepção*
+
+1. O gerente cadastra a empresa em Financeiro → Empresas e faturas (CNPJ, prazo e limite).
+2. Na reserva, escolha a empresa em "Empresa que paga" (opcional).
+3. Na conta ou no check-out, use 🏢 Faturar para empresa e marque o que ela paga. O resto é do hóspede.
+4. Depois do check-out, o gerente abre a empresa, marca as estadias e emite a fatura (dá para juntar várias).
+5. Quando a empresa pagar, abra a fatura e use 💵 Receber. Entra no borderô do dia.
+
+> 💡 A fatura não é nota fiscal nem boleto.
 
 ## 🧳 Check-out
 

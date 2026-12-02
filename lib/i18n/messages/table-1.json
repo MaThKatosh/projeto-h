@@ -156,7 +156,7 @@
 ["À vista","Single payment","Al contado"],
 ["aberta","open","abierta"],
 ["Aberta","Open","Abierta"],
-["aberta às {0} por {1} · {2} pessoa(s)","opened at {0} by {1} · {2} person(s)","abierta a las {0} por {1} · {2} persona(s)"],
+["aberta às {0} por {1} · {2} pessoa(s)","opened at {0} by {1} · {2} guest(s)","abierta a las {0} por {1} · {2} persona(s)"],
 ["Aberta em","Opened on","Abierta el"],
 ["Aberta por {0} em {1} · Responsável:","Opened by {0} on {1} · Assignee:","Abierta por {0} el {1} · Responsable:"],
 ["Abertas","Open","Abiertas"],

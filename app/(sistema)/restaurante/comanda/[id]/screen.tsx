@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import Link from "next/link";
 import { useMemo, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
@@ -18,6 +19,7 @@ import {
   closeToRoomAction,
   itemStatusAction,
   posPaymentAction,
+  posRefundAction,
   updateComandaAction,
   type ActionResult,
 } from "../../actions";
@@ -80,7 +82,7 @@ export function ComandaScreen({
         )}
       </div>
 
-      {notice && !error && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800">✓ {tr(notice)}</p>}
+      {notice && !error && <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-800"><Icon e="✓" /> {tr(notice)}</p>}
       {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{tr(error)}</p>}
 
       <div className={`grid gap-4 ${open ? "lg:grid-cols-[1.3fr_1fr]" : ""}`}>
@@ -94,12 +96,12 @@ export function ComandaScreen({
                 <li key={i.id} className={`flex flex-wrap items-center justify-between gap-2 py-2 ${i.status === "CANCELADO" ? "text-zinc-400 line-through" : ""}`}>
                   <div className="min-w-0">
                     <div className="font-medium">{i.quantity}{tr("×")}{" "}{i.name}</div>
-                    {i.notes && <div className="text-xs text-amber-700">📝 {i.notes}</div>}
+                    {i.notes && <div className="text-xs text-amber-700"><Icon e="📝" /> {i.notes}</div>}
                     {i.cancelReason && <div className="text-xs no-underline">{tr("motivo:")}{" "}{i.cancelReason}</div>}
                     <div className="text-xs text-zinc-500">{clock(i.createdAt)} · {i.createdByName ?? "—"}</div>
                   </div>
                   <div className="flex items-center gap-2">
-                    <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold no-underline ${ITEM_STATUS[i.status].chip}`}>{tr(ITEM_STATUS[i.status].label)}</span>
+                    <span className={`rounded px-1.5 py-0.5 text-xs font-bold no-underline ${ITEM_STATUS[i.status].chip}`}>{tr(ITEM_STATUS[i.status].label)}</span>
                     <span className="w-20 text-right text-sm">{formatBRL(i.unitCents * i.quantity)}</span>
                     {open && i.status === "PRONTO" && (
                       <button className="btn bg-emerald-600 px-2 py-1 text-xs text-white" disabled={pending} onClick={() => act(() => itemStatusAction(i.id, "ENTREGUE"), "Item entregue.")}>{tr("Entregue")}</button>
@@ -136,12 +138,12 @@ export function ComandaScreen({
                 <dd>{formatBRL(c.totals.total)}</dd>
               </div>
               {c.totals.paid > 0 && <Row k="Já pago" v={formatBRL(c.totals.paid)} />}
-              {open && c.totals.paid > 0 && <Row k="Falta" v={formatBRL(c.totals.remaining)} strong />}
+              {open && c.totals.paid > 0 && (c.totals.remaining < 0 ? <Row k="A devolver" v={formatBRL(-c.totals.remaining)} strong /> : <Row k="Falta" v={formatBRL(c.totals.remaining)} strong />)}
             </dl>
             {c.payments.length > 0 && (
               <ul className="mt-2 space-y-1 text-xs text-zinc-600">
                 {c.payments.map((p) => (
-                  <li key={p.id}>{tr(METHOD[p.method].icon)}{" "}{tr("{0}{1} {2} às", [tr(METHOD[p.method].label), p.cardBrand ? ` ${p.cardBrand}` : "", formatBRL(p.amountCents)])}{" "}{clock(p.createdAt)}</li>
+                  <li key={p.id}><Icon e={METHOD[p.method].icon} />{" "}{tr("{0}{1} {2} às", [tr(METHOD[p.method].label), p.cardBrand ? ` ${p.cardBrand}` : "", formatBRL(p.amountCents)])}{" "}{clock(p.createdAt)}{p.refundReason ? ` · ${tr("devolução:")} ${p.refundReason}` : ""}</li>
                 ))}
               </ul>
             )}
@@ -189,7 +191,7 @@ function MenuPicker({ menu, pending, onSend }: { menu: MenuItem[]; pending: bool
           <button key={m.id} type="button" onClick={() => add(m)} className="flex min-h-20 flex-col rounded-xl border border-zinc-200 bg-white p-2.5 text-left hover:border-blue-500 hover:bg-blue-50 active:scale-95">
             <span className="text-sm leading-tight font-semibold">{m.name}</span>
             <span className="mt-auto text-sm text-zinc-600">{formatBRL(m.priceCents)}</span>
-            {!m.kitchen && <span className="text-[10px] text-zinc-400">{tr("sai na hora")}</span>}
+            {!m.kitchen && <span className="text-xs text-zinc-400">{tr("sai na hora")}</span>}
           </button>
         ))}
       </div>
@@ -263,7 +265,7 @@ function Settle({
       <h2 className="font-semibold">{tr("Fechar a conta")}</h2>
 
       <div className="rounded-xl bg-blue-50 p-3">
-        <h3 className="mb-2 text-sm font-semibold">{tr("🛏 Lançar na conta do quarto")}</h3>
+        <h3 className="mb-2 text-sm font-semibold"><Rich text={tr("🛏 Lançar na conta do quarto")} /></h3>
         <div className="flex flex-wrap gap-2">
           <select className="field flex-1" value={room} onChange={(e) => setRoom(e.target.value)}>
             <option value="">{tr("Escolha o hóspede")}</option>
@@ -280,7 +282,7 @@ function Settle({
       </div>
 
       <div className="rounded-xl bg-emerald-50 p-3">
-        <h3 className="mb-2 text-sm font-semibold">{tr("💵 Receber aqui")}</h3>
+        <h3 className="mb-2 text-sm font-semibold"><Rich text={tr("💵 Receber aqui")} /></h3>
         <div className="mb-2">
           <PaymentPicker options={paymentOptions} method={method} onMethod={setMethod} brand={brand} onBrand={setBrand} small />
         </div>
@@ -291,15 +293,34 @@ function Settle({
           <button
             className="btn bg-emerald-600 text-white hover:bg-emerald-700"
             disabled={pending || toRegister <= 0 || needsBrand(paymentOptions, method, brand)}
-            onClick={() => act(() => posPaymentAction(c.id, { method, amount: centsToInput(toRegister), cardBrand: brand }), `Pagamento de ${formatBRL(toRegister)} registrado.`, () => setGiven("0,00"))}
+            onClick={() => act(() => posPaymentAction(c.id, { method, amount: centsToInput(toRegister), cardBrand: brand, expectedBalance: c.totals.remaining }), `Pagamento de ${formatBRL(toRegister)} registrado.`, () => setGiven("0,00"))}
           >{tr("Registrar {0}", [formatBRL(Math.max(0, toRegister))])}</button>
         </div>
-        {c.totals.remaining <= 0 && hasItems && (
-          <button className="btn-primary mt-3 w-full py-3" disabled={pending} onClick={() => act(() => closePaidAction(c.id), "Comanda fechada.", onClosed)}>{tr("✓ Fechar comanda (paga)")}</button>
+        {c.totals.remaining === 0 && hasItems && (
+          <button className="btn-primary mt-3 w-full py-3" disabled={pending} onClick={() => act(() => closePaidAction(c.id), "Comanda fechada.", onClosed)}><Rich text={tr("✓ Fechar comanda (paga)")} /></button>
         )}
       </div>
 
-      {(!hasItems || canCancel) && c.payments.length === 0 && (
+      {c.totals.remaining < 0 && (
+        <div className="rounded-xl bg-amber-50 p-3 text-sm">
+          <h3 className="mb-1 font-semibold text-amber-900">{tr("Cliente pagou {0} a mais", [formatBRL(-c.totals.remaining)])}</h3>
+          <p className="mb-2 text-xs text-amber-800">{tr("Um item foi cancelado depois de pago. Devolva a diferença para poder encerrar a comanda.")}</p>
+          {canCancel ? (
+            <button
+              className="btn bg-amber-600 text-white hover:bg-amber-700"
+              disabled={pending || needsBrand(paymentOptions, method, brand)}
+              onClick={() => {
+                const reason = prompt(tr("Motivo da devolução ({0}):", [tr(METHOD[method].label)]));
+                if (reason) act(() => posRefundAction(c.id, { method, amount: centsToInput(-c.totals.remaining), cardBrand: brand, reason }), "Devolução registrada.");
+              }}
+            >{tr("Devolver {0} em {1}", [formatBRL(-c.totals.remaining), tr(METHOD[method].label)])}</button>
+          ) : (
+            <p className="text-xs">{tr("Peça ao gerente para fazer a devolução.")}</p>
+          )}
+        </div>
+      )}
+
+      {(!hasItems || canCancel) && c.totals.paid === 0 && (
         <button
           className="text-sm text-red-700 underline"
           disabled={pending}

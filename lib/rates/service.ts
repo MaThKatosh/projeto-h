@@ -21,6 +21,7 @@ export type RatePlanView = {
   name: string;
   includesBreakfast: boolean;
   chargeIss: boolean;
+  issIncluded: boolean;
   issBasisPoints: number;
   active: boolean;
   prices: Record<string, number>; // roomTypeId → centavos
@@ -37,6 +38,7 @@ export async function listRatePlans(db: Db, options: { activeOnly?: boolean } = 
     name: p.name,
     includesBreakfast: p.includesBreakfast,
     chargeIss: p.chargeIss,
+    issIncluded: p.issIncluded,
     issBasisPoints: p.issBasisPoints,
     active: p.active,
     prices: Object.fromEntries(p.prices.map((x) => [x.roomTypeId, x.dailyCents])),
@@ -47,6 +49,7 @@ const planSchema = z.object({
   name: z.string().trim().min(2, "Informe o nome.").max(50),
   includesBreakfast: z.boolean(),
   chargeIss: z.boolean(),
+  issIncluded: z.boolean().default(false),
   issPercent: z.coerce.number().min(0, "ISS inválido.").max(20, "ISS acima de 20%?"),
   active: z.boolean(),
   // roomTypeId → "250,00" (vazio = sem preço para esse tipo)
@@ -74,7 +77,7 @@ export async function saveRatePlan(
     priceRows.push({ roomTypeId, dailyCents: cents });
   }
 
-  const planData = { ...data, issBasisPoints: Math.round(issPercent * 100) };
+  const planData = { ...data, issIncluded: data.chargeIss && data.issIncluded, issBasisPoints: Math.round(issPercent * 100) };
   try {
     const plan = id
       ? await db.ratePlan.update({ where: { id }, data: planData, select: { id: true } })

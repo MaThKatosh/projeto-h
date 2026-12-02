@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useActionState } from "react";
 import { FieldError, FormMessage } from "@/components/field-error";
 import type { RoomView } from "@/lib/rooms/service";
@@ -131,7 +132,7 @@ export function RoomRow({ room, types }: { room: RoomView; types: TypeOption[] }
       <div className="mt-1">
         <FieldError messages={state?.fieldErrors?.number ?? state?.fieldErrors?.floor} />
         {state?.error && !state.fieldErrors && <span className="text-xs text-red-600">{tr(state.error)}</span>}
-        {state?.success && <span className="text-xs text-emerald-700">✓ {tr(state.success)}</span>}
+        {state?.success && <span className="text-xs text-emerald-700"><Icon e="✓" /> {tr(state.success)}</span>}
       </div>
     </form>
   );

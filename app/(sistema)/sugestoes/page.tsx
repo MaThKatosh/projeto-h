@@ -1,3 +1,4 @@
+import { Rich } from "@/components/icon";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
 import { dateTime } from "@/components/time";
@@ -19,23 +20,23 @@ export default async function SugestoesPage() {
   });
   const open = list.filter((f) => !f.done).length;
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">{tr("Sugestões dos testadores")}</h1>
-        <p className="text-sm text-zinc-500">{tr("{0} em aberto. Chegam pelo botão “💬 Sugestão / erro” que aparece na versão de teste.", [open])}</p>
+        <p className="text-sm text-zinc-500"><Rich text={tr("{0} em aberto. Chegam pelo botão “💬 Sugestão / erro” que aparece na versão de teste.", [open])} /></p>
       </div>
       {list.length === 0 && <p className="rounded-lg border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-400">{tr("Nada por enquanto.")}</p>}
       {list.map((f) => (
         <div key={f.id} className={`card p-3 ${f.done ? "opacity-60" : ""}`}>
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <b>{tr(KIND[f.kind] ?? f.kind)} · nº {f.number}</b>
+            <b><Rich text={tr(KIND[f.kind] ?? f.kind)} /> · nº {f.number}</b>
             <span className="text-xs text-zinc-500">
               {f.user?.fullName ?? "—"} (@{f.user?.username}) · {dateTime(f.createdAt.toISOString())} · {f.page}
             </span>
           </div>
           <p className="mt-1 text-sm whitespace-pre-wrap">{f.message}</p>
           <div className="mt-1 flex items-center justify-between gap-2">
-            <span className="truncate text-[11px] text-zinc-400" title={f.device ?? ""}>{f.device}</span>
+            <span className="truncate text-xs text-zinc-400" title={f.device ?? ""}>{f.device}</span>
             <DoneToggle id={f.id} done={f.done} />
           </div>
         </div>

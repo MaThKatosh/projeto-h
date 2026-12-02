@@ -1,4 +1,4 @@
-# Projeto H — Sistema do Hotel
+# SHM Hotel — Sistema Hoteleiro Multiplataforma (Projeto H)
 
 Sistema hoteleiro visual e interligado: recepção, governança, manutenção,
 reservas, restaurante, frigobar, financeiro e auditoria num só lugar.

@@ -35,8 +35,10 @@ export async function requirePermission(permission: Permission): Promise<Validat
 
 export async function getRequestMeta() {
   const h = await headers();
+  // O ÚLTIMO endereço é o que o nosso próprio proxy anotou; os anteriores
+  // vêm do navegador e podem ser inventados.
   return {
-    ipAddress: h.get("x-forwarded-for")?.split(",")[0]?.trim() || h.get("x-real-ip") || null,
+    ipAddress: h.get("x-forwarded-for")?.split(",").at(-1)?.trim() || h.get("x-real-ip") || null,
     userAgent: h.get("user-agent"),
   };
 }

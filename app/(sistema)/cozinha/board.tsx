@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { LiveDot, useLiveRefresh } from "@/components/live-refresh";
@@ -51,7 +52,7 @@ export function KitchenBoard({ items, serverNow }: { items: KItem[]; serverNow: 
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <h1 className="text-2xl font-bold">{tr("👨‍🍳 Cozinha")}</h1>
+          <h1 className="text-2xl font-bold"><Rich text={tr("👨‍🍳 Cozinha")} /></h1>
           <LiveDot connected={connected} />
         </div>
         <div className="flex gap-2 text-sm">
@@ -77,7 +78,7 @@ export function KitchenBoard({ items, serverNow }: { items: KItem[]; serverNow: 
                   <li key={i.id} className="flex items-center justify-between gap-2 rounded-lg bg-white p-2 shadow-sm">
                     <div>
                       <div className="text-lg font-bold">{i.quantity}{tr("×")}{" "}{i.name}</div>
-                      {i.notes && <div className="text-sm font-semibold text-red-700">⚠ {i.notes}</div>}
+                      {i.notes && <div className="text-sm font-semibold text-red-700"><Icon e="⚠" /> {i.notes}</div>}
                     </div>
                     <button className="btn bg-emerald-600 px-4 py-3 text-white hover:bg-emerald-700" disabled={pending} onClick={() => mark(i.id, "PRONTO")}>{tr("Pronto")}</button>
                   </li>
@@ -87,7 +88,7 @@ export function KitchenBoard({ items, serverNow }: { items: KItem[]; serverNow: 
           );
         })}
         {tickets.length === 0 && (
-          <p className="rounded-2xl border-2 border-dashed border-zinc-300 p-8 text-center text-zinc-400 sm:col-span-2 xl:col-span-3">{tr("Nenhum pedido para preparar. 🎉")}</p>
+          <p className="rounded-2xl border-2 border-dashed border-zinc-300 p-8 text-center text-zinc-400 sm:col-span-2 xl:col-span-3"><Rich text={tr("Nenhum pedido para preparar. 🎉")} /></p>
         )}
       </div>
 

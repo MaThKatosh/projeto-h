@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { parseBRL } from "@/lib/money";
-import { METHODS } from "@/lib/folio/rules";
+import { CARD_NUMBER_ERROR, looksLikeCardNumber, METHODS } from "@/lib/folio/rules";
 
 // ================================================================
 // REGRAS DO RESTAURANTE E DO FRIGOBAR (sem dependências do servidor)
@@ -67,10 +67,19 @@ export const orderSchema = z
   .max(50);
 
 export const posPaymentSchema = z.object({
+  // Quanto a tela dizia que faltava (percebe mudança feita em outro aparelho).
+  expectedBalance: z.number().int().optional(),
   method: z.enum(METHODS, { error: "Escolha a forma de pagamento." }),
   amount: money(1),
   reference: z.string().trim().max(60).optional().transform((v) => v || null),
   cardBrand: z.string().trim().max(30).optional().transform((v) => v || null),
+}).refine((d) => !looksLikeCardNumber(d.reference, d.method), { path: ["reference"], message: CARD_NUMBER_ERROR });
+
+export const posRefundSchema = z.object({
+  method: z.enum(METHODS, { error: "Escolha como devolver." }),
+  amount: money(1),
+  cardBrand: z.string().trim().max(30).optional().transform((v) => v || null),
+  reason: z.string().trim().min(3, "Diga o motivo da devolução.").max(200).refine((v) => !looksLikeCardNumber(v), CARD_NUMBER_ERROR),
 });
 
 export const menuItemSchema = z.object({

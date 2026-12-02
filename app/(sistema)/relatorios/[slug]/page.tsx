@@ -1,3 +1,4 @@
+import { Rich } from "@/components/icon";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
@@ -43,7 +44,7 @@ export default async function RelatorioPage({
         </div>
         <div className="flex gap-2">
           <PrintButton />
-          <a className="btn-secondary" href={`/relatorios/${def.slug}/arquivo?${qs}`}>{tr("⬇ Excel (CSV)")}</a>
+          <a className="btn-secondary" href={`/relatorios/${def.slug}/arquivo?${qs}`}><Rich text={tr("⬇ Excel (CSV)")} /></a>
         </div>
       </div>
 

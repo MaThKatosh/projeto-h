@@ -1,3 +1,4 @@
+import { Rich, Icon } from "@/components/icon";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
@@ -44,7 +45,7 @@ export default async function RecepcaoPage({ searchParams }: { searchParams: Pro
     `flex items-center gap-2 rounded-t-lg border-b-2 px-4 py-2 text-sm font-semibold ${on ? "border-blue-600 text-blue-700" : "border-transparent text-zinc-500 hover:text-zinc-800"}`;
 
   return (
-    <div className="max-w-4xl space-y-4">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{tr("Recepção")}</h1>
@@ -54,13 +55,13 @@ export default async function RecepcaoPage({ searchParams }: { searchParams: Pro
             <span>· {tr("{0} na casa", [desk.inHouse.rooms])}</span>
             <span>· {tr("{0} quartos prontos", [ready])}</span>
             {can(user.role, "audit.run") && behind && (
-              <Link href="/auditoria" className="btn-secondary px-2 py-1 text-xs">{tr("🌙 Ir para a auditoria")}</Link>
+              <Link href="/auditoria" className="btn-secondary px-2 py-1 text-xs"><Rich text={tr("🌙 Ir para a auditoria")} /></Link>
             )}
           </div>
         </div>
         {canManage && (
           <div className="flex gap-2">
-            <Link href="/reservas/nova?direto=1" className="btn-secondary">{tr("🛎 Entrada direta")}</Link>
+            <Link href="/reservas/nova?direto=1" className="btn-secondary"><Rich text={tr("🛎 Entrada direta")} /></Link>
             <Link href="/reservas/nova" className="btn-primary">{tr("+ Nova reserva")}</Link>
           </div>
         )}
@@ -92,11 +93,11 @@ export default async function RecepcaoPage({ searchParams }: { searchParams: Pro
                 <div className="w-14 text-center">
                   <div className="text-lg leading-none font-black">{r.roomNumber ?? "—"}</div>
                   {status ? (
-                    <span className={`mt-0.5 inline-block rounded px-1 text-[10px] font-bold ${DISPLAY[status].card}`}>
+                    <span className={`mt-0.5 inline-block rounded px-1 text-xs font-bold ${DISPLAY[status].card}`}>
                       {status === "LIVRE" ? tr("pronto") : tr(DISPLAY[status].label.toLowerCase())}
                     </span>
                   ) : (
-                    <span className="text-[10px] text-amber-700">{tr("sem quarto")}</span>
+                    <span className="block text-xs leading-tight text-amber-700">{tr("sem quarto")}</span>
                   )}
                 </div>
                 <div className="min-w-0 flex-1">
@@ -124,7 +125,7 @@ export default async function RecepcaoPage({ searchParams }: { searchParams: Pro
                 <div className="min-w-0 flex-1">
                   <Link href={`/reservas/${r.id}`} className="block truncate font-semibold hover:underline">{r.guestName}</Link>
                   <div className="text-xs text-zinc-500">
-                    {r.vehicles ? `🚗 ${r.vehicles} · ` : ""}
+                    {r.vehicles ? <><Icon e="🚗" /> {r.vehicles} · </> : null}
                     {owed > 0 ? <span className="font-semibold text-amber-700">{tr("a pagar {0}", [formatBRL(owed)])}</span> : owed < 0 ? <span className="text-sky-700">{tr("crédito {0}", [formatBRL(-owed)])}</span> : <span className="text-emerald-700">{tr("conta em dia")}</span>}
                     {late && <b className="text-red-600"> · {tr("atrasado")}</b>}
                   </div>
@@ -137,6 +138,24 @@ export default async function RecepcaoPage({ searchParams }: { searchParams: Pro
           })}
         {tab === "saidas" && desk.departures.length === 0 && <Empty text={tr("Nenhuma saída pendente.")} />}
       </div>
+
+      {tab === "entradas" && (
+        <section>
+          <h2 className="mb-2 font-semibold"><Icon e="📅" /> {tr("Próximas chegadas (7 dias)")} <span className="font-normal text-zinc-500">{desk.upcoming.length}</span></h2>
+          <div className="card divide-y divide-zinc-100">
+            {desk.upcoming.slice(0, 12).map((r) => (
+              <Link key={r.id} href={`/reservas/${r.id}`} className="flex items-center gap-3 px-3 py-2 hover:bg-zinc-50">
+                <span className="w-14 text-center text-sm font-bold">{formatDate(r.checkIn)}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-semibold">{r.guestName}</span>
+                  <span className="block text-xs text-zinc-500">{r.roomNumber ? `${r.roomNumber} · ` : ""}{r.roomTypeName} · {tr("{0} pessoa(s)", [r.adults + r.children])}</span>
+                </span>
+              </Link>
+            ))}
+            {desk.upcoming.length === 0 && <Empty text={tr("Nenhuma chegada nos próximos 7 dias.")} />}
+          </div>
+        </section>
+      )}
     </div>
   );
 }

@@ -51,5 +51,6 @@ deploy/beta/link.txt
 deploy/beta/tunnel.log
 deploy/backups-copia/
 .next-e2e/
+.next-programa/
 test-results/
 playwright-report/

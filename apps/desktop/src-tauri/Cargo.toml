@@ -1,7 +1,7 @@
 [package]
 name = "hotel-desktop"
 version = "1.0.0"
-description = "Sistema do Hotel"
+description = "SHM Hotel"
 edition = "2021"
 
 [build-dependencies]

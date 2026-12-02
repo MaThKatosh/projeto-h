@@ -1,3 +1,4 @@
+import { isUuid } from "@/lib/text";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
 import { can } from "@/lib/permissions";
@@ -28,7 +29,7 @@ export default async function ManutencaoPage({ searchParams }: { searchParams: P
         work: can(user.role, "rooms.maintenance"),
         cancel: can(user.role, "maintenance.cancel"),
       }}
-      initialTicketId={params.id ?? null}
+      initialTicketId={isUuid(params.id) ? params.id : null}
       initialNew={params.nova === "1" ? { roomId: params.quarto ?? "" } : null}
     />
   );

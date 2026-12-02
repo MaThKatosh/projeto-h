@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { METHOD, type Method } from "@/lib/folio/rules";
 
 import { useT } from "@/components/i18n";
@@ -37,7 +38,7 @@ export function PaymentPicker({
               method === m ? "border-blue-600 bg-blue-50" : "border-zinc-200 bg-white hover:border-zinc-400"
             }`}
           >
-            {tr(METHOD[m].icon)} {tr(METHOD[m].label)}
+            <Icon e={METHOD[m].icon} /> {tr(METHOD[m].label)}
           </button>
         ))}
       </div>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { Db } from "@/lib/db-types";
+import { lockFolio, STALE_BALANCE } from "@/lib/locks";
 import type { Failure, SessionUser } from "@/lib/auth/service";
 import { fieldErrors } from "@/lib/auth/validation";
 import { audit } from "@/lib/audit";
@@ -8,6 +9,7 @@ import { fromDateStr, toDateStr, type DateStr } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { getBusinessDate } from "@/lib/hotel-date";
 import { checkPaymentChoice } from "@/lib/settings";
+import { lockedEntryIds } from "@/lib/folio/service";
 import { METHOD, folioTotals, paymentSchema, type Method } from "@/lib/folio/rules";
 
 // ================================================================
@@ -31,6 +33,7 @@ export async function sendToPending(db: Db, actor: SessionUser, reservationId: s
   const parsed = sendSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Revise os campos destacados.", fieldErrors: fieldErrors(parsed.error) };
   const { entryIds, reason } = parsed.data;
+  await lockFolio(db, reservationId);
 
   const r = await db.reservation.findUnique({
     where: { id: reservationId },
@@ -39,8 +42,8 @@ export async function sendToPending(db: Db, actor: SessionUser, reservationId: s
   if (!r) return { ok: false, error: "Reserva não encontrada." };
   if (r.status !== "HOSPEDADA") return { ok: false, error: "Só dá para deixar conta pendente com o hóspede ainda na casa (antes de confirmar o check-out)." };
 
-  const already = new Set(await pendingEntryIds(db, reservationId));
-  if (entryIds.some((id) => already.has(id))) return { ok: false, error: "Alguma dessas cobranças já está numa conta pendente." };
+  const already = new Set(await lockedEntryIds(db, reservationId));
+  if (entryIds.some((id) => already.has(id))) return { ok: false, error: "Alguma dessas cobranças já foi faturada ou está numa conta pendente." };
   const chosen = r.folio.filter((e) => entryIds.includes(e.id));
   if (chosen.length !== entryIds.length || chosen.some((e) => e.kind !== "COBRANCA" || e.reversalOfId || e.reversedAt || e.amountCents <= 0)) {
     return { ok: false, error: "Escolha só cobranças ativas desta conta." };
@@ -73,12 +76,6 @@ export async function sendToPending(db: Db, actor: SessionUser, reservationId: s
   });
   await audit(db, "pending.created", { userId: actor.id, metadata: { reservationId, number: p.number, amount } });
   return { ok: true, number: p.number };
-}
-
-// Cobranças desta reserva que já foram para alguma conta pendente.
-export async function pendingEntryIds(db: Db, reservationId: string): Promise<string[]> {
-  const rows = await db.pendingAccount.findMany({ where: { reservationId }, select: { items: true } });
-  return rows.flatMap((r) => ((r.items as PendingItem[]) ?? []).map((i) => i.entryId).filter((x): x is string => Boolean(x)));
 }
 
 // ---------------------------------------------------------------- consulta
@@ -178,6 +175,12 @@ export async function getPending(db: Db, id: string): Promise<PendingView | null
   return p ? toView(p) : null;
 }
 
+// Todas as contas pendentes que saíram desta reserva (comprovante).
+export async function pendingForReservation(db: Db, reservationId: string): Promise<PendingView[]> {
+  const rows = await db.pendingAccount.findMany({ where: { reservationId }, orderBy: { number: "asc" }, select });
+  return rows.map(toView);
+}
+
 // Pendências em aberto de um hóspede (aviso na reserva e no check-in).
 export async function openPendingForGuest(db: Db, guestId: string) {
   const rows = await db.pendingAccount.findMany({ where: { guestId, status: "ABERTA" }, select });
@@ -190,12 +193,9 @@ export async function receivePending(db: Db, actor: SessionUser, id: string, inp
   if (!can(actor.role, "finance.post")) return { ok: false, error: "Seu cargo não pode receber pagamentos." };
   const parsed = paymentSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "Revise os campos destacados.", fieldErrors: fieldErrors(parsed.error) };
-  const { method, amount, reference, cardBrand } = parsed.data;
+  const { method, amount, reference, cardBrand, expectedBalance } = parsed.data;
   const choice = await checkPaymentChoice(db, method, cardBrand);
   if (choice) return { ok: false, error: choice };
-  if (reference && /\d{12,}/.test(reference.replace(/\D/g, ""))) {
-    return { ok: false, error: "Revise os campos destacados.", fieldErrors: { reference: ["Não digite o número do cartão. Use só o NSU ou o código de autorização."] } };
-  }
 
   // Um recebimento por vez na mesma conta.
   await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"pending:" + id}))`;
@@ -203,6 +203,7 @@ export async function receivePending(db: Db, actor: SessionUser, id: string, inp
   if (!p) return { ok: false, error: "Conta pendente não encontrada." };
   if (p.status !== "ABERTA") return { ok: false, error: "Esta conta pendente já foi encerrada." };
   const view = toView(p);
+  if (expectedBalance !== undefined && expectedBalance !== view.remainingCents) return { ok: false, error: STALE_BALANCE };
   if (amount > view.remainingCents) return { ok: false, error: `O valor passa do que falta (${formatBRL(view.remainingCents)}).` };
 
   const isCard = method === "CREDITO" || method === "DEBITO";
@@ -238,6 +239,7 @@ export async function writeOffPending(db: Db, actor: SessionUser, id: string, re
   if (!can(actor.role, "finance.reverse")) return { ok: false, error: "Só gerente ou administrador pode dar baixa em conta pendente." };
   const parsed = writeOffSchema.safeParse(reason);
   if (!parsed.success) return { ok: false, error: parsed.error.issues[0].message };
+  await db.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${"pending:" + id}))`;
   const p = await findOne(db, id);
   if (!p) return { ok: false, error: "Conta pendente não encontrada." };
   if (p.status !== "ABERTA") return { ok: false, error: "Esta conta pendente já foi encerrada." };

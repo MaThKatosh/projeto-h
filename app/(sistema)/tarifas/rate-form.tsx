@@ -26,6 +26,7 @@ export function RatePlanForm({
       name: f.get("name"),
       includesBreakfast: f.get("includesBreakfast") === "on",
       chargeIss: f.get("chargeIss") === "on",
+      issIncluded: f.get("issIncluded") === "1",
       issPercent: String(f.get("issPercent") ?? "0").replace(",", "."),
       active: plan ? f.get("active") === "on" : true,
       prices: Object.fromEntries(types.map((t) => [t.id, String(f.get(`price_${t.id}`) ?? "")])),
@@ -64,6 +65,12 @@ export function RatePlanForm({
       <div className="flex flex-wrap items-center gap-3 rounded-lg bg-zinc-50 p-3 text-sm">
         <label className="flex items-center gap-2">
           <input type="checkbox" name="chargeIss" checked={chargeIss} onChange={(e) => setChargeIss(e.target.checked)} />{" "}{tr("Cobrar ISS sobre a diária")}</label>
+        {chargeIss && (
+          <select name="issIncluded" className="field w-auto" defaultValue={plan?.issIncluded ? "1" : "0"} aria-label={tr("Como o ISS é cobrado")}>
+            <option value="0">{tr("somado ao preço (por fora)")}</option>
+            <option value="1">{tr("incluso no preço")}</option>
+          </select>
+        )}
         <label className={`flex items-center gap-2 ${chargeIss ? "" : "opacity-40"}`}>{tr("alíquota")}<input
             name="issPercent"
             className="field w-20"

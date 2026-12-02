@@ -1,3 +1,4 @@
+import type { TFunction } from "@/lib/i18n/translate";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
@@ -37,8 +38,8 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
       </div>
 
       <div className="grid gap-3 md:grid-cols-2">
-        <Kpi title={tr("Próximos 30 dias (já reservado)")} k={next} tr={tr} extra={tr("{0} reserva(s) feitas nos últimos 7 dias", [next.pickup7])} />
-        <Kpi title={tr("Últimos 30 dias (auditoria)")} k={past} tr={tr} extra={past.audits ? tr("{0} dia(s) auditados", [past.audits]) : tr("Ainda sem auditorias.")} />
+        <Kpi title={tr("Próximos 30 dias (já reservado)")} k={next} tr={tr} extra={tr("{0} reserva(s) feita(s) nos últimos 7 dias", [next.pickup7])} />
+        <Kpi title={tr("Últimos 30 dias (auditoria)")} k={past} tr={tr} extra={past.audits ? tr("{0} dia(s) auditado(s)", [past.audits]) : tr("Ainda sem auditorias.")} />
       </div>
 
       <section className="card overflow-x-auto p-4">
@@ -87,7 +88,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
                       title={s?.applied.length ? s.applied.map((a) => `${a.name} ${a.adjustBp > 0 ? "+" : ""}${a.adjustBp / 100}%`).join("\n") : tr("Sem regra: preço base")}
                     >
                       <div className={`font-semibold ${up ? "text-emerald-700" : down ? "text-sky-700" : ""}`}>{s ? formatBRL(s.price).replace(",00", "") : "—"}</div>
-                      <div className="text-[10px] text-zinc-500">{tr("{0} livre(s)", [c.free])}</div>
+                      <div className="text-xs text-zinc-500">{tr("{0} livre(s)", [c.free])}</div>
                     </td>
                   );
                 })}
@@ -119,7 +120,7 @@ export default async function RevenuePage({ searchParams }: { searchParams: Prom
   );
 }
 
-function Kpi({ title, k, extra, tr }: { title: string; k: { occupancyPct: number; adrCents: number; revparCents: number; roomNights: number }; extra: string; tr: (s: string, p?: unknown[]) => string }) {
+function Kpi({ title, k, extra, tr }: { title: string; k: { occupancyPct: number; adrCents: number; revparCents: number; roomNights: number }; extra: string; tr: TFunction }) {
   return (
     <div className="card p-4">
       <div className="text-sm font-semibold">{title}</div>

@@ -41,7 +41,8 @@ export function ImportScreen({ types }: { types: { id: string; name: string }[] 
   const [labels, setLabels] = useState<string[]>([]);
   const [error, setError] = useState<string | undefined>();
   const [breakfast, setBreakfast] = useState(true);
-  const [chargeIss, setChargeIss] = useState(false);
+  const [iss, setIss] = useState<"nao" | "fora" | "incluso">("nao");
+  const chargeIss = iss !== "nao";
   const [issPercent, setIssPercent] = useState("5");
   const [results, setResults] = useState<ApplyResult["results"] | null>(null);
   const [pending, start] = useTransition();
@@ -72,7 +73,7 @@ export function ImportScreen({ types }: { types: { id: string; name: string }[] 
 
   function apply() {
     start(async () => {
-      const r = await applyImportAction({ text, source, typeMap, breakfast, chargeIss, issPercent });
+      const r = await applyImportAction({ text, source, typeMap, breakfast, chargeIss, issIncluded: iss === "incluso", issPercent: issPercent.replace(",", ".") });
       setError(r.ok ? undefined : r.error);
       if (r.results) {
         setResults(r.results);
@@ -117,13 +118,21 @@ export function ImportScreen({ types }: { types: { id: string; name: string }[] 
             }}
           />
           <span className="mt-1 block text-xs text-zinc-500">
-            {tr("Booking.com: Extranet → Reservas → baixar (CSV). Veio em Excel (.xlsx)? Abra e use “Salvar como → CSV”.")}{" "}
+            {source === "SITE"
+              ? tr("Site do hotel: exporte as reservas do painel do site em CSV (ou use o modelo). Para entrarem sozinhas, veja Configurações → Site do hotel.")
+              : tr("Booking.com: Extranet → Reservas → baixar (CSV). Veio em Excel (.xlsx)? Abra e use “Salvar como → CSV”.")}{" "}
             <a href={templateHref} download="modelo-reservas.csv" className="text-blue-700 underline">{tr("Baixar modelo")}</a>
           </span>
         </label>
         <div className="flex flex-wrap items-center gap-4 text-sm md:col-span-3">
           <label className="flex items-center gap-2"><input type="checkbox" checked={breakfast} onChange={(e) => setBreakfast(e.target.checked)} />{tr("Café da manhã incluso")}</label>
-          <label className="flex items-center gap-2"><input type="checkbox" checked={chargeIss} onChange={(e) => setChargeIss(e.target.checked)} />{tr("Cobrar ISS por fora")}</label>
+          <label className="flex items-center gap-2">{tr("ISS")}
+            <select className="field w-auto" value={iss} onChange={(e) => setIss(e.target.value as typeof iss)}>
+              <option value="nao">{tr("não cobrar")}</option>
+              <option value="incluso">{tr("incluso no preço")}</option>
+              <option value="fora">{tr("somado ao preço (por fora)")}</option>
+            </select>
+          </label>
           {chargeIss && (
             <label className="flex items-center gap-2">{tr("ISS %")}<input className="field w-20" inputMode="decimal" value={issPercent} onChange={(e) => setIssPercent(e.target.value)} /></label>
           )}

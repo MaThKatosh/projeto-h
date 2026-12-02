@@ -58,6 +58,10 @@ model User {
   pendingCreated      PendingAccount[]   @relation("PendingCreator")
   pendingClosed       PendingAccount[]   @relation("PendingCloser")
   pendingPayments     PendingPayment[]
+  companyBills        CompanyBill[]
+  invoicesCreated     Invoice[]          @relation("InvoiceCreator")
+  invoicesClosed      Invoice[]          @relation("InvoiceCloser")
+  invoicePayments     InvoicePayment[]
   requestsHandled     GuestRequest[]
   feedbacks           Feedback[]
   folioReversed       FolioEntry[]       @relation("FolioReverser")
@@ -336,6 +340,7 @@ model Guest {
   reservations Reservation[]
   companionOf  ReservationGuest[]
   pending      PendingAccount[]
+  companyBills CompanyBill[]
 
   @@index([fullName])
   @@index([docNumber])
@@ -348,6 +353,7 @@ model RatePlan {
   // ISS sobre a diária: cobra ou não, e quanto (em centésimos de %: 500 = 5%).
   chargeIss         Boolean @default(false)
   issBasisPoints    Int     @default(500)
+  issIncluded       Boolean @default(false) // ISS já dentro do preço
   active            Boolean @default(true)
 
   prices       RatePrice[]
@@ -406,6 +412,7 @@ model Reservation {
   breakfast       Boolean           @default(true)
   chargeIss       Boolean           @default(false)
   issBasisPoints  Int               @default(0)
+  issIncluded     Boolean           @default(false)
   source          ReservationSource @default(BALCAO)
   externalCode    String? // nº da reserva no portal
   // Dados da viagem para a FNRH (preenchidos no check-in).
@@ -415,6 +422,7 @@ model Reservation {
   nextDestination String?
   notes           String?
   cancelReason    String?
+  companyId       String?           @db.Uuid // empresa que paga (faturamento)
   createdById     String?           @db.Uuid
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
@@ -432,6 +440,8 @@ model Reservation {
   vehicles   Vehicle[]
   folio      FolioEntry[]
   pending    PendingAccount[]
+  company    Company?           @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  bills      CompanyBill[]
   requests   GuestRequest[]
   comandas   Comanda[]
 
@@ -498,6 +508,9 @@ model Vehicle {
   spot          String? // vaga
   enteredAt     DateTime  @default(now())
   exitedAt      DateTime?
+  // Dia do sistema (auditoria) na entrada/saída: é ele que define as noites cobradas.
+  enteredDay    DateTime? @db.Date
+  exitedDay     DateTime? @db.Date
 
   reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Cascade)
 
@@ -523,6 +536,8 @@ enum FolioKind {
   PAGAMENTO
   // Parte da conta enviada para uma conta pendente (hóspede saiu devendo).
   PENDENTE
+  // Parte da conta que uma empresa vai pagar (faturamento).
+  FATURADO
 }
 
 enum ChargeCategory {
@@ -701,6 +716,7 @@ model PosPayment {
   amountCents  Int
   reference    String?
   cardBrand    String?
+  refundReason String? // preenchido = devolução (valor negativo)
   businessDate DateTime      @db.Date
   createdById  String?       @db.Uuid
   createdAt    DateTime      @default(now())
@@ -898,4 +914,115 @@ model Feedback {
   user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
 
   @@index([done, createdAt])
+}
+
+// ================================================================
+// FATURAMENTO PARA EMPRESAS
+// ================================================================
+// Na conta do quarto, as cobranças escolhidas viram um CompanyBill (a
+// empresa paga). Vários CompanyBill juntos formam uma fatura (Invoice).
+
+model Company {
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String
+  cnpj             String?  @unique // só letras e números
+  contactName      String?
+  phone            String?
+  email            String?
+  address          String?
+  city             String?
+  state            String?
+  notes            String?
+  termDays         Int      @default(30) // prazo padrão da fatura
+  creditLimitCents Int      @default(0) // 0 = sem limite
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  reservations Reservation[]
+  bills        CompanyBill[]
+  invoices     Invoice[]
+}
+
+model CompanyBill {
+  id            String    @id @default(uuid()) @db.Uuid
+  number        Int       @unique @default(autoincrement())
+  companyId     String    @db.Uuid
+  reservationId String    @db.Uuid
+  guestId       String    @db.Uuid
+  folioEntryId  String?   @unique @db.Uuid // lançamento FATURADO na conta
+  invoiceId     String?   @db.Uuid
+  amountCents   Int
+  items         Json // [{ entryId, description, amountCents }]
+  note          String? // nº do pedido / autorização da empresa
+  businessDate  DateTime  @db.Date
+  createdById   String?   @db.Uuid
+  createdAt     DateTime  @default(now())
+  canceledAt    DateTime?
+  cancelReason  String?
+
+  company     Company     @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  reservation Reservation @relation(fields: [reservationId], references: [id], onDelete: Restrict)
+  guest       Guest       @relation(fields: [guestId], references: [id], onDelete: Restrict)
+  invoice     Invoice?    @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  createdBy   User?       @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([companyId, invoiceId])
+  @@index([reservationId])
+}
+
+enum InvoiceStatus {
+  ABERTA
+  PAGA
+  CANCELADA
+  BAIXADA // perda: não será cobrada
+}
+
+model Invoice {
+  id          String        @id @default(uuid()) @db.Uuid
+  number      Int           @unique @default(autoincrement())
+  companyId   String        @db.Uuid
+  status      InvoiceStatus @default(ABERTA)
+  amountCents Int
+  issueDate   DateTime      @db.Date
+  dueDate     DateTime      @db.Date
+  // Cópia do que foi faturado (a fatura não muda depois de emitida).
+  lines       Json
+  notes       String?
+  createdById String?       @db.Uuid
+  createdAt   DateTime      @default(now())
+  closedAt    DateTime?
+  closedById  String?       @db.Uuid
+  closeReason String?
+
+  company   Company          @relation(fields: [companyId], references: [id], onDelete: Restrict)
+  createdBy User?            @relation("InvoiceCreator", fields: [createdById], references: [id], onDelete: SetNull)
+  closedBy  User?            @relation("InvoiceCloser", fields: [closedById], references: [id], onDelete: SetNull)
+  bills     CompanyBill[]
+  payments  InvoicePayment[]
+
+  @@index([companyId, status])
+  @@index([status, dueDate])
+}
+
+model InvoicePayment {
+  id            String        @id @default(uuid()) @db.Uuid
+  invoiceId     String        @db.Uuid
+  method        PaymentMethod
+  cardBrand     String?
+  amountCents   Int // negativo = estorno
+  reference     String? // ID do Pix, nº do depósito (NUNCA número de cartão)
+  businessDate  DateTime      @db.Date
+  createdById   String?       @db.Uuid
+  createdAt     DateTime      @default(now())
+  reversalOfId  String?       @unique @db.Uuid
+  reverseReason String?
+
+  invoice    Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  createdBy  User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  reversalOf InvoicePayment? @relation("InvoicePaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversal   InvoicePayment? @relation("InvoicePaymentReversal")
+
+  @@index([businessDate])
+  @@index([invoiceId])
 }

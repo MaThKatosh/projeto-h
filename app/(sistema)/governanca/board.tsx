@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import Link from "next/link";
 import { Door } from "@/components/door";
 import { useState, useTransition } from "react";
@@ -31,6 +32,7 @@ export function HousekeepingBoard({
   const connected = useLiveRefresh(["room.updated", "rooms.changed", "housekeeping.changed", "reservations.changed"]);
   const now = useNow(serverNow);
   const [filter, setFilter] = useState<Filter>(me.isHousekeeper ? "meus" : "todos");
+  const [column, setColumn] = useState<"fazer" | "fazendo" | "feito">("fazer");
   const [error, setError] = useState<string | null>(null);
 
   const match = (c: CleaningCard) =>
@@ -46,10 +48,10 @@ export function HousekeepingBoard({
       <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{tr("Governança")}</h1>
-          <Link href="/relatorios/saidas-governanca" className="text-sm text-blue-700 underline">{tr("📋 Saídas do dia")}</Link>
+          <Link href="/relatorios/saidas-governanca" className="text-sm text-blue-700 underline"><Rich text={tr("📋 Saídas do dia")} /></Link>
           <LiveDot connected={connected} />
         </div>
-        <div className="flex flex-wrap gap-2 text-sm">
+        <div className="grid w-full grid-cols-2 gap-2 text-sm max-md:hidden md:flex md:w-auto">
           <Stat label={tr("Para arrumar")} value={pending.length} tone="amber" />
           <Stat label={tr("Em arrumação")} value={doing.length} tone="orange" />
           <Stat label={tr("Limpos hoje")} value={board.doneToday.length} tone="emerald" />
@@ -57,7 +59,7 @@ export function HousekeepingBoard({
         </div>
       </div>
 
-      <div className="mb-4 flex flex-wrap gap-1">
+      <div className="mb-4 flex gap-1 overflow-x-auto">
         {(
           [
             ["meus", me.isHousekeeper ? "Meus e sem responsável" : "Sem responsável"],
@@ -70,7 +72,7 @@ export function HousekeepingBoard({
             type="button"
             aria-pressed={filter === value}
             onClick={() => setFilter(value)}
-            className={`rounded-lg px-3 py-1.5 text-sm ${filter === value ? "bg-blue-600 text-white" : "bg-white text-zinc-700 hover:bg-zinc-100"}`}
+            className={`min-h-10 shrink-0 rounded-lg px-3 py-1.5 text-sm whitespace-nowrap ${filter === value ? "bg-blue-600 text-white" : "bg-white text-zinc-700 hover:bg-zinc-100"}`}
           >
             {tr(label)}
           </button>
@@ -84,18 +86,34 @@ export function HousekeepingBoard({
         </p>
       )}
 
+      {/* No celular, uma coluna por vez */}
+      <div className="mb-3 grid grid-cols-3 gap-1 rounded-xl bg-white p-1 shadow-sm lg:hidden">
+        {(
+          [
+            ["fazer", "Para arrumar", pending.filter(match).length],
+            ["fazendo", "Em arrumação", doing.filter(match).length],
+            ["feito", "Limpos hoje", board.doneToday.length],
+          ] as const
+        ).map(([value, label, count]) => (
+          <button key={value} type="button" aria-pressed={column === value} onClick={() => setColumn(value)} className={`min-h-11 rounded-lg px-1 text-xs font-semibold ${column === value ? "bg-zinc-900 text-white" : "text-zinc-700"}`}>
+            <span className="block text-base leading-tight">{count}</span>
+            {tr(label)}
+          </button>
+        ))}
+      </div>
+
       <div className="grid gap-5 lg:grid-cols-3">
-        <Column title={tr("Para arrumar")} color="bg-amber-300" count={pending.filter(match).length}>
+        <Column hidden={column !== "fazer"} title={tr("Para arrumar")} color="bg-amber-300" count={pending.filter(match).length}>
           {pending.filter(match).map((c) => (
             <TaskCard key={c.id} card={c} now={now} staff={board.staff} me={me} canWork={canWork} canAssign={canAssign} canMinibar={canMinibar} onError={setError} />
           ))}
         </Column>
-        <Column title={tr("Em arrumação")} color="bg-orange-500" count={doing.filter(match).length}>
+        <Column hidden={column !== "fazendo"} title={tr("Em arrumação")} color="bg-orange-500" count={doing.filter(match).length}>
           {doing.filter(match).map((c) => (
             <TaskCard key={c.id} card={c} now={now} staff={board.staff} me={me} canWork={canWork} canAssign={canAssign} canMinibar={canMinibar} onError={setError} />
           ))}
         </Column>
-        <Column title={tr("Limpos hoje")} color="bg-emerald-500" count={board.doneToday.length}>
+        <Column hidden={column !== "feito"} title={tr("Limpos hoje")} color="bg-emerald-500" count={board.doneToday.length}>
           {board.doneToday.map((c) => (
             <div key={c.id} className="card flex items-center justify-between gap-2 p-3 text-sm">
               <div>
@@ -154,11 +172,19 @@ function TaskCard({
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-base leading-none font-black whitespace-nowrap">{tr("Quarto {0}", [card.room.number])}</span>
-            {card.priority && <span className="rounded bg-blue-600 px-1.5 py-0.5 text-xs font-bold text-white">{tr("★ Prioridade")}</span>}
-            {card.arrivingToday && <span className="rounded bg-sky-600 px-1.5 py-0.5 text-xs font-bold text-white">{tr("➜ Chega hoje")}</span>}
+            {card.priority && <span className="rounded bg-blue-600 px-1.5 py-0.5 text-xs font-bold text-white"><Rich text={tr("★ Prioridade")} /></span>}
+            {card.arrivingToday && <span className="rounded bg-sky-600 px-1.5 py-0.5 text-xs font-bold text-white"><Rich text={tr("➜ Chega hoje")} /></span>}
           </div>
           <div className="mt-1 text-xs text-zinc-500">
             {card.room.typeName} · {card.room.floor === 0 ? tr("Térreo") : tr("{0}º andar", [card.room.floor])}
+          </div>
+          <div className="mt-1 space-y-0.5 text-xs text-zinc-600">
+            <div>
+              {doing && card.startedAt ? tr("Arrumando {0}", [since(card.startedAt, now, tr)]) : tr("Esperando {0}", [since(card.createdAt, now, tr)])}
+            </div>
+            {!canAssign && <div>{tr("Responsável:")}{" "}<b>{card.assignedToName ?? tr("ninguém")}</b></div>}
+            {card.room.maintenance === "COM_PROBLEMA" && <div className="text-red-700"><Rich text={tr("⚠ Tem problema aberto na manutenção")} /></div>}
+            {blocked && <div className="font-semibold text-red-700"><Rich text={tr("🔧 Em manutenção/bloqueado: aguarde liberar")} /></div>}
           </div>
         </div>
         <span
@@ -171,22 +197,13 @@ function TaskCard({
         </span>
       </div>
 
-      <div className="mt-2 space-y-0.5 text-xs text-zinc-600">
-        <div>
-          {doing && card.startedAt ? tr("Arrumando {0}", [since(card.startedAt, now, tr)]) : tr("Esperando {0}", [since(card.createdAt, now, tr)])}
-        </div>
-        <div>{tr("Responsável:")}{" "}<b>{card.assignedToName ?? tr("ninguém")}</b></div>
-        {card.room.maintenance === "COM_PROBLEMA" && <div className="text-red-700">{tr("⚠ Tem problema aberto na manutenção")}</div>}
-        {blocked && <div className="font-semibold text-red-700">{tr("🔧 Em manutenção/bloqueado: aguarde liberar")}</div>}
-      </div>
-
       {canWork && (
         <div className="mt-3 flex flex-wrap gap-2">
           {!doing ? (
-            <button type="button" className="btn flex-1 bg-orange-500 py-3 text-white hover:bg-orange-600" disabled={pending || blocked} onClick={() => run({ action: "comecar" })}>{tr("▶ Começar")}</button>
+            <button type="button" className="btn flex-1 bg-orange-500 py-3 text-white hover:bg-orange-600" disabled={pending || blocked} onClick={() => run({ action: "comecar" })}><Rich text={tr("▶ Começar")} /></button>
           ) : (
             <>
-              <button type="button" className="btn flex-1 bg-emerald-600 py-3 text-white hover:bg-emerald-700" disabled={pending || blocked} onClick={() => run({ action: "terminar" })}>{tr("✓ Terminei")}</button>
+              <button type="button" className="btn flex-1 bg-emerald-600 py-3 text-white hover:bg-emerald-700" disabled={pending || blocked} onClick={() => run({ action: "terminar" })}><Rich text={tr("✓ Terminei")} /></button>
               <button type="button" className="btn-secondary" disabled={pending} onClick={() => run({ action: "devolver" })} title={tr("Parou no meio: volta para 'Para arrumar'")}>{tr("Parar")}</button>
             </>
           )}
@@ -194,7 +211,7 @@ function TaskCard({
             <button type="button" className="btn-secondary" disabled={pending} onClick={() => run({ action: "pegar" })}>{tr("Eu arrumo")}</button>
           )}
           {canMinibar && card.room.occupancy === "OCUPADO" && (
-            <Link href={`/frigobar?quarto=${encodeURIComponent(card.room.number)}`} className="btn-secondary" title={tr("Conferir o frigobar deste quarto")}>{tr("🧃 Frigobar")}</Link>
+            <Link href={`/frigobar?quarto=${encodeURIComponent(card.room.number)}`} className="btn-secondary" title={tr("Conferir o frigobar deste quarto")}><Rich text={tr("🧃 Frigobar")} /></Link>
           )}
         </div>
       )}
@@ -202,7 +219,7 @@ function TaskCard({
       {canAssign && (
         <div className="mt-2 flex gap-2">
           <select
-            className="field py-1.5 text-xs"
+            className="field min-w-0 flex-1 py-1.5"
             value={card.assignedToId ?? ""}
             disabled={pending}
             aria-label={tr("Responsável pelo quarto {0}", [card.room.number])}
@@ -215,13 +232,13 @@ function TaskCard({
           </select>
           <button
             type="button"
-            className={`btn px-3 py-1.5 text-xs ${card.priority ? "bg-blue-600 text-white" : "border border-zinc-300 bg-white"}`}
+            className={`btn px-3 py-1.5 ${card.priority ? "bg-blue-600 text-white" : "border border-zinc-300 bg-white"}`}
             disabled={pending}
             aria-pressed={card.priority}
             onClick={() => run({ action: "prioridade", value: !card.priority })}
             title={tr("Marcar como prioridade (ex.: hóspede chegando)")}
           >
-            ★
+            <Icon e="★" />
           </button>
         </div>
       )}
@@ -229,11 +246,11 @@ function TaskCard({
   );
 }
 
-function Column({ title, color, count, children }: { title: string; color: string; count: number; children: React.ReactNode }) {
+function Column({ hidden, title, color, count, children }: { hidden: boolean; title: string; color: string; count: number; children: React.ReactNode }) {
   const tr = useT();
   return (
-    <section>
-      <h2 className="mb-2 flex items-center gap-2 font-semibold">
+    <section className={hidden ? "max-lg:hidden" : ""}>
+      <h2 className="mb-2 flex items-center gap-2 font-semibold max-lg:hidden">
         <span className={`h-3 w-3 rounded-full ${color}`} />
         {tr(title)} <span className="text-zinc-400">{count}</span>
       </h2>

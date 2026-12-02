@@ -1,3 +1,4 @@
+import { Rich } from "@/components/icon";
 import { verifySession } from "@/lib/auth/dal";
 import { getDb } from "@/lib/db";
 import { getHotelSettings } from "@/lib/settings";
@@ -15,30 +16,30 @@ import type { TFunction } from "@/lib/i18n/translate";
 function navFor(role: Parameters<typeof can>[0], tr: TFunction, requests: number): NavItem[] {
   return [
     { href: "/mapa", label: tr("Mapa de quartos"), icon: "▦" },
-    ...(can(role, "requests.handle") ? [{ href: "/pedidos", label: tr("Pedidos dos hóspedes"), icon: "🔔", badge: requests }] : []),
+    ...(can(role, "requests.handle") ? [{ href: "/pedidos", label: tr("Pedidos dos hóspedes"), icon: "🔔", group: "Recepção", badge: requests }] : []),
     ...(can(role, "reservations.view")
       ? [
-          { href: "/recepcao", label: tr("Recepção"), icon: "🛎" },
-          { href: "/reservas", label: tr("Reservas"), icon: "📅" },
-          { href: "/garagem", label: tr("Garagem"), icon: "🚗" },
+          { href: "/recepcao", label: tr("Recepção"), icon: "🛎", group: "Recepção" },
+          { href: "/reservas", label: tr("Reservas"), icon: "📅", group: "Recepção" },
+          { href: "/garagem", label: tr("Garagem"), icon: "🚗", group: "Recepção" },
         ]
       : []),
-    ...(can(role, "housekeeping.view") ? [{ href: "/governanca", label: tr("Governança"), icon: "🧹" }] : []),
-    ...(can(role, "maintenance.view") ? [{ href: "/manutencao", label: tr("Manutenção"), icon: "🔧" }] : []),
-    ...(can(role, "finance.view") ? [{ href: "/financeiro", label: tr("Financeiro"), icon: "💳" }] : []),
-    ...(can(role, "restaurant.use") ? [{ href: "/restaurante", label: tr("Restaurante"), icon: "🍽" }] : []),
-    ...(can(role, "kitchen.view") ? [{ href: "/cozinha", label: tr("Cozinha"), icon: "👨‍🍳" }] : []),
-    ...(can(role, "minibar.post") ? [{ href: "/frigobar", label: tr("Frigobar"), icon: "🧃" }] : []),
-    ...(can(role, "revenue.manage") ? [{ href: "/revenue", label: tr("Revenue (preços)"), icon: "📈" }] : []),
-    ...(can(role, "audit.run") ? [{ href: "/auditoria", label: tr("Auditoria noturna"), icon: "🌙" }] : []),
-    { href: "/relatorios", label: tr("Relatórios"), icon: "📊" },
-    { href: "/ajuda", label: tr("Ajuda"), icon: "❓" },
+    ...(can(role, "housekeeping.view") ? [{ href: "/governanca", label: tr("Governança"), icon: "🧹", group: "Quartos" }] : []),
+    ...(can(role, "maintenance.view") ? [{ href: "/manutencao", label: tr("Manutenção"), icon: "🔧", group: "Quartos" }] : []),
+    ...(can(role, "finance.view") ? [{ href: "/financeiro", label: tr("Financeiro"), icon: "💳", group: "Gestão" }] : []),
+    ...(can(role, "restaurant.use") ? [{ href: "/restaurante", label: tr("Restaurante"), icon: "🍽", group: "Restaurante" }] : []),
+    ...(can(role, "kitchen.view") ? [{ href: "/cozinha", label: tr("Cozinha"), icon: "👨‍🍳", group: "Restaurante" }] : []),
+    ...(can(role, "minibar.post") ? [{ href: "/frigobar", label: tr("Frigobar"), icon: "🧃", group: "Restaurante" }] : []),
+    ...(can(role, "revenue.manage") ? [{ href: "/revenue", label: tr("Revenue (preços)"), icon: "📈", group: "Gestão" }] : []),
+    ...(can(role, "audit.run") ? [{ href: "/auditoria", label: tr("Auditoria noturna"), icon: "🌙", group: "Gestão" }] : []),
+    { href: "/relatorios", label: tr("Relatórios"), icon: "📊", group: "Gestão" },
     ...(isDemo() && can(role, "settings.manage") ? [{ href: "/sugestoes", label: tr("Sugestões dos testadores"), icon: "💬", group: "Administração" }] : []),
     ...(can(role, "settings.manage") ? [{ href: "/configuracoes", label: tr("Configurações"), icon: "⚙️", group: "Administração" }] : []),
     ...(can(role, "rooms.manage") ? [{ href: "/quartos", label: tr("Cadastro de quartos"), icon: "🏨", group: "Administração" }] : []),
     ...(can(role, "menu.manage") ? [{ href: "/cardapio", label: tr("Cardápio e mesas"), icon: "📋", group: "Administração" }] : []),
     ...(can(role, "rates.manage") ? [{ href: "/tarifas", label: tr("Tarifas"), icon: "💲", group: "Administração" }] : []),
     ...(can(role, "users.manage") ? [{ href: "/usuarios", label: tr("Usuários"), icon: "👥", group: "Administração" }] : []),
+    { href: "/ajuda", label: tr("Ajuda"), icon: "❓", group: "Administração" },
   ];
 }
 
@@ -57,13 +58,13 @@ export default async function SistemaLayout({ children }: { children: React.Reac
         roleLabel={tr(ROLE_LABEL[user.role])}
         logout={logoutAction}
       />
-      <main className="min-w-0 flex-1 p-4 md:p-6">
+      <main className="min-w-0 flex-1 p-4 pb-20 md:p-6 md:pb-20">
         {isDemo() && (
           <div className="no-print mb-3 rounded-lg bg-amber-100 px-3 py-1.5 text-center text-xs font-semibold text-amber-900">
-            {tr("🧪 Versão de teste — dados fictícios. Use o botão “💬 Sugestão / erro” para contar o que achou.")}
+            <Rich text={tr("🧪 Versão de teste — dados fictícios. Use o botão “💬 Sugestão / erro” para contar o que achou.")} />
           </div>
         )}
-        {children}
+        <div className="mx-auto max-w-[90rem]">{children}</div>
       </main>
       {isDemo() && <FeedbackButton />}
     </div>

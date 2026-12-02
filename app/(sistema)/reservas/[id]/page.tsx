@@ -5,9 +5,10 @@ import { can } from "@/lib/permissions";
 import { getBusinessDate } from "@/lib/hotel-date";
 import { listRatePlans } from "@/lib/rates/service";
 import { getReservation } from "@/lib/reservations/service";
-import { getFolio } from "@/lib/folio/service";
+import { getFolio, lockedEntryIds } from "@/lib/folio/service";
 import { getHotelSettings, listCardBrands } from "@/lib/settings";
-import { openPendingForGuest, pendingEntryIds } from "@/lib/pending/service";
+import { openPendingForGuest } from "@/lib/pending/service";
+import { companyOptions, reservationBilling } from "@/lib/billing/service";
 import { ReservationView } from "./view";
 
 export const dynamic = "force-dynamic";
@@ -29,7 +30,7 @@ export default async function ReservaPage({ params, searchParams }: { params: Pr
     listCardBrands(db, true),
   ]);
   if (!reservation || !folio) notFound();
-  const [pendingAccounts, inPending] = await Promise.all([openPendingForGuest(db, reservation.guest.id), pendingEntryIds(db, id)]);
+  const [pendingAccounts, inPending, billing, companies] = await Promise.all([openPendingForGuest(db, reservation.guest.id), lockedEntryIds(db, id), reservationBilling(db, id), companyOptions(db)]);
 
   return (
     <ReservationView
@@ -46,6 +47,7 @@ export default async function ReservaPage({ params, searchParams }: { params: Pr
       initialAction={acao === "checkin" || acao === "checkout" ? acao : null}
       pendingAccounts={pendingAccounts}
       inPending={inPending}
+      billing={{ billing, companies, canOverLimit: can(user.role, "billing.manage") }}
     />
   );
 }

@@ -1,5 +1,6 @@
 "use client";
 
+import { Rich } from "@/components/icon";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { suggestForStayAction } from "../revenue/actions";
 import { useRouter } from "next/navigation";
@@ -36,6 +37,7 @@ export type StayInitial = {
   dailyCents?: number;
   breakfast?: boolean;
   chargeIss?: boolean;
+  issIncluded?: boolean;
   issBasisPoints?: number;
   source?: Source;
   externalCode?: string | null;
@@ -79,6 +81,7 @@ export function StayForm({
   const [daily, setDaily] = useState(initial.dailyCents !== undefined ? centsToInput(initial.dailyCents) : "");
   const [breakfast, setBreakfast] = useState(initial.breakfast ?? defaultPlan?.includesBreakfast ?? true);
   const [chargeIss, setChargeIss] = useState(initial.chargeIss ?? defaultPlan?.chargeIss ?? false);
+  const [issIncluded, setIssIncluded] = useState(initial.issIncluded ?? defaultPlan?.issIncluded ?? false);
   const [issPercent, setIssPercent] = useState(String((initial.issBasisPoints ?? defaultPlan?.issBasisPoints ?? 500) / 100).replace(".", ","));
   const [source, setSource] = useState<Source>(initial.source ?? (mode === "direto" ? "BALCAO" : "TELEFONE"));
   const [roomId, setRoomId] = useState(initial.roomId ?? "");
@@ -124,14 +127,20 @@ export function StayForm({
     if (price !== undefined) setDaily(centsToInput(price));
     setBreakfast(plan.includesBreakfast);
     setChargeIss(plan.chargeIss);
+    setIssIncluded(plan.issIncluded);
     setIssPercent(String(plan.issBasisPoints / 100).replace(".", ","));
   }
 
   const dailyCents = parseBRL(daily);
   const issBp = Math.round(Number(issPercent.replace(",", ".")) * 100) || 0;
-  const totals = dailyCents !== null && nights > 0 ? computeTotals({ nights, dailyCents, chargeIss, issBasisPoints: issBp }) : null;
+  const totals = dailyCents !== null && nights > 0 ? computeTotals({ nights, dailyCents, chargeIss, issIncluded, issBasisPoints: issBp }) : null;
   const typeCapacity = types.find((t) => t.id === roomTypeId)?.capacity;
-  const roomChoices = (rooms ?? []).filter((r) => showOtherTypes || !roomTypeId || r.roomTypeId === roomTypeId);
+  // O que a tela mostra é o que vai ser gravado: se o quarto escolhido não
+  // está livre nas novas datas, volta a valer "Escolher depois" (antes a tela
+  // mostrava isso, mas o quarto antigo continuava sendo enviado).
+  const lostRoom = Boolean(roomId && rooms && !rooms.some((r) => r.id === roomId));
+  const effectiveRoomId = lostRoom ? "" : roomId;
+  const roomChoices = (rooms ?? []).filter((r) => r.id === effectiveRoomId || showOtherTypes || !roomTypeId || r.roomTypeId === roomTypeId);
 
   function stayPayload() {
     const f = new FormData(formRef.current!);
@@ -145,11 +154,12 @@ export function StayForm({
       daily,
       breakfast,
       chargeIss,
+      issIncluded,
       issPercent: issPercent.replace(",", "."),
       source,
       externalCode: String(f.get("externalCode") ?? ""),
       notes: String(f.get("notes") ?? ""),
-      roomId,
+      roomId: effectiveRoomId,
     };
   }
 
@@ -186,7 +196,7 @@ export function StayForm({
   const missing = [
     !validDates && "a saída precisa ser depois da entrada",
     !roomTypeId && (mode === "direto" ? "escolha o quarto (ou o tipo de quarto)" : "escolha o tipo de quarto"),
-    mode === "direto" && roomTypeId && !roomId && "escolha o quarto",
+    mode === "direto" && roomTypeId && !effectiveRoomId && "escolha o quarto",
     dailyCents === null && "informe o valor da diária",
   ].filter(Boolean).map((m) => tr(m as string));
 
@@ -314,7 +324,7 @@ export function StayForm({
               <span className="text-xs text-zinc-500">{tr("Quarto {0}", [mode === "direto" ? tr("* (só aparecem quartos limpos e livres)") : tr("(opcional — pode escolher depois)")])}</span>
               <select
                 className="field"
-                value={roomId}
+                value={effectiveRoomId}
                 required={mode === "direto"}
                 onChange={(e) => {
                   setRoomId(e.target.value);
@@ -327,6 +337,7 @@ export function StayForm({
                 }}
               >
                 <option value="">{mode === "direto" ? tr("Escolha o quarto") : tr("Escolher depois")}</option>
+                {roomId && !rooms && <option value={roomId}>{tr("Buscando quartos...")}</option>}
                 {roomChoices.map((r) => (
                   <option key={r.id} value={r.id}>
                     {r.number} — {r.typeName}{r.problem ? tr(" (⚠ tem problema aberto)") : ""}
@@ -335,6 +346,8 @@ export function StayForm({
               </select>
             </label>
             <FieldError messages={fe?.roomId} />
+            {lostRoom && <p className="mt-1 rounded-lg bg-amber-50 px-2 py-1 text-xs text-amber-800">{tr("O quarto que estava escolhido não está livre nessas datas. A reserva fica sem quarto até você escolher outro.")}</p>}
+            {mode !== "direto" && !effectiveRoomId && <p className="mt-1 text-xs text-zinc-500">{!roomTypeId ? tr("Para escolher o quarto depois, basta marcar o tipo de quarto acima.") : tr("Sem quarto por enquanto: a vaga do tipo escolhido fica guardada e o quarto pode ser definido na reserva ou no check-in.")}</p>}
             <label className="mt-1 flex items-center gap-2 text-xs text-zinc-600">
               <input type="checkbox" checked={showOtherTypes} onChange={(e) => setShowOtherTypes(e.target.checked)} />{tr("mostrar quartos de outros tipos (upgrade)")}</label>
             {rooms && roomChoices.length === 0 && roomTypeId && (
@@ -370,17 +383,23 @@ export function StayForm({
             <FieldError messages={fe?.daily} />
             {suggested && roomTypeId && validDates && centsToInput(suggested.dailyCents) !== daily && (
               <span className="mt-1 block text-xs text-emerald-700" title={suggested.applied.join(", ")}>
-                {tr("📈 Sugerido: {0}", [formatBRL(suggested.dailyCents)])}{" "}
+                <Rich text={tr("📈 Sugerido: {0}", [formatBRL(suggested.dailyCents)])} />{" "}
                 <button type="button" className="underline" onClick={() => setDaily(centsToInput(suggested.dailyCents))}>{tr("usar")}</button>
               </span>
             )}
           </label>
           <label className="flex items-center gap-2 pt-5 text-sm">
             <input type="checkbox" checked={breakfast} onChange={(e) => setBreakfast(e.target.checked)} />{" "}{tr("Café da manhã")}</label>
-          <div className="flex items-center gap-2 pt-5 text-sm">
+          <div className="flex flex-wrap items-center gap-2 pt-5 text-sm sm:col-span-4">
             <label className="flex items-center gap-2">
               <input type="checkbox" checked={chargeIss} onChange={(e) => setChargeIss(e.target.checked)} />{" "}{tr("ISS")}</label>
             <input className="field w-16" inputMode="decimal" value={issPercent} disabled={!chargeIss} onChange={(e) => setIssPercent(e.target.value)} aria-label={tr("Alíquota do ISS")} />%
+            {chargeIss && (
+              <select className="field w-auto" value={issIncluded ? "1" : "0"} onChange={(e) => setIssIncluded(e.target.value === "1")} aria-label={tr("Como o ISS é cobrado")}>
+                <option value="0">{tr("somado ao preço (por fora)")}</option>
+                <option value="1">{tr("incluso no preço")}</option>
+              </select>
+            )}
           </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
@@ -405,7 +424,7 @@ export function StayForm({
         {totals && (
           <div className="flex flex-wrap gap-x-6 gap-y-1 rounded-lg bg-zinc-50 p-3 text-sm">
             <span>{totals.nights}{" "}{tr("× {0} =", [formatBRL(dailyCents!)])}{" "}<b>{formatBRL(totals.lodging)}</b></span>
-            {chargeIss && <span>{tr("ISS ({0}%):", [issPercent])}{" "}<b>{formatBRL(totals.iss)}</b></span>}
+            {chargeIss && <span>{issIncluded ? tr("ISS incluso ({0}%):", [issPercent]) : tr("ISS ({0}%):", [issPercent])}{" "}<b>{formatBRL(totals.iss)}</b></span>}
             <span className="text-base">{tr("Total previsto:")}{" "}<b>{formatBRL(totals.total)}</b></span>
           </div>
         )}

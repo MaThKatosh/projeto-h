@@ -1,17 +1,19 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { FieldError, FormMessage } from "@/components/field-error";
 import { dateTime } from "@/components/time";
 import type { FieldErrors } from "@/lib/auth/validation";
 import type { FolioView, FolioEntryView } from "@/lib/folio/service";
-import { CATEGORY_LABEL, MANUAL_CATEGORIES, METHOD, METHODS, type Category, type Method } from "@/lib/folio/rules";
+import { activeEntries, CATEGORY_LABEL, MANUAL_CATEGORIES, METHOD, METHODS, type Category, type Method } from "@/lib/folio/rules";
 import { needsBrand, PaymentPicker, type PaymentOptions } from "@/components/payment-picker";
 import { formatDate } from "@/lib/dates";
 import { centsToInput, formatBRL } from "@/lib/money";
 import { addChargeAction, addPaymentAction, postNightsAction, refundAction, reverseAction, type ActionResult } from "../actions";
 
 import { useT } from "@/components/i18n";
+import { BillForm, type BillingProps } from "./billing";
 type Mode = null | "cobranca" | "pagamento" | "devolucao";
 
 // ================================================================
@@ -25,8 +27,12 @@ export function Folio({
   canPost,
   canReverse,
   options,
+  inPending,
+  billing,
   onDone,
 }: {
+  inPending: string[];
+  billing: BillingProps;
   reservationId: string;
   options: PaymentOptions;
   folio: FolioView;
@@ -45,6 +51,7 @@ export function Folio({
   const finish = (msg: string) => {
     setMode(null);
     setReversing(null);
+    setError(null);
     onDone(msg);
   };
   const inHouse = status === "HOSPEDADA";
@@ -65,9 +72,15 @@ export function Folio({
           <div className="mt-1 flex flex-wrap gap-4 text-sm text-zinc-600">
             <span>{tr("Cobranças:")}{" "}<b>{formatBRL(folio.charges)}</b></span>
             <span>{tr("Pagamentos:")}{" "}<b>{formatBRL(folio.payments)}</b></span>
+            {folio.billed > 0 && <span className="text-sky-700">{tr("Empresa paga:")}{" "}<b>{formatBRL(folio.billed)}</b></span>}
           </div>
         </div>
-        <Balance balance={folio.balance} />
+        <div className="flex flex-wrap items-center gap-3">
+          {activeEntries(folio.entries).length > 0 && (
+            <a href={`/reservas/${reservationId}/comprovante`} target="_blank" className="btn-secondary"><Rich text={tr("🖨 Comprovante")} /></a>
+          )}
+          <Balance balance={folio.balance} />
+        </div>
       </div>
 
       {inHouse && folio.pendingNights.length > 0 && (
@@ -82,15 +95,16 @@ export function Folio({
 
       {canPost && open && (
         <div className="mt-4 flex flex-wrap gap-2">
-          <button className="btn bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setMode("pagamento")}>{tr("💵 Receber pagamento")}</button>
+          <button className="btn bg-emerald-600 text-white hover:bg-emerald-700" onClick={() => setMode("pagamento")}><Rich text={tr("💵 Receber pagamento")} /></button>
           <button className="btn-secondary" onClick={() => setMode("cobranca")}>{tr("+ Lançar cobrança")}</button>
-          {folio.balance < 0 && <button className="btn-secondary" onClick={() => setMode("devolucao")}>{tr("↩ Devolver crédito")}</button>}
+          {folio.balance < 0 && <button className="btn-secondary" onClick={() => setMode("devolucao")}><Rich text={tr("↩ Devolver crédito")} /></button>}
+          {inHouse && <BillForm reservationId={reservationId} folio={folio} locked={inPending} {...billing} onDone={finish} />}
         </div>
       )}
-      {error && <p className="mt-2 text-sm text-red-700">{tr(error)}</p>}
+      {error && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{tr(error)}</p>}
 
       {mode === "pagamento" && (
-        <PaymentForm key={folio.balance} reservationId={reservationId} suggested={Math.max(0, folio.balance + (inHouse ? folio.checkoutPreview : 0))} options={options} onClose={() => setMode(null)} onDone={finish} />
+        <PaymentForm balance={folio.balance} onError={setError} reservationId={reservationId} suggested={Math.max(0, folio.balance + (inHouse ? folio.checkoutPreview : 0))} options={options} onClose={() => setMode(null)} onDone={finish} />
       )}
       {mode === "cobranca" && <ChargeForm reservationId={reservationId} onClose={() => setMode(null)} onDone={finish} />}
       {mode === "devolucao" && <RefundForm reservationId={reservationId} credit={-folio.balance} onClose={() => setMode(null)} onDone={finish} />}
@@ -120,9 +134,9 @@ export function Folio({
                   <td className="py-2 pr-2 align-top">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {e.kind === "PAGAMENTO" && e.method ? (
-                        <span className={`rounded px-1.5 py-0.5 text-[10px] font-bold no-underline ${METHOD[e.method].color}`}>{tr(METHOD[e.method].icon)} {tr(METHOD[e.method].label)}</span>
+                        <span className={`rounded px-1.5 py-0.5 text-xs font-bold no-underline ${METHOD[e.method].color}`}><Icon e={METHOD[e.method].icon} /> {tr(METHOD[e.method].label)}</span>
                       ) : (
-                        e.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-[10px] font-bold text-zinc-700">{tr(CATEGORY_LABEL[e.category])}</span>
+                        e.category && <span className="rounded bg-zinc-100 px-1.5 py-0.5 text-xs font-bold text-zinc-700">{tr(CATEGORY_LABEL[e.category])}</span>
                       )}
                       <span>{e.description}</span>
                       {e.quantity > 1 && e.unitCents && <span className="text-xs text-zinc-500">{tr("({0} × {1})", [e.quantity, formatBRL(e.unitCents)])}</span>}
@@ -133,9 +147,9 @@ export function Folio({
                     )}
                   </td>
                   <td className="py-2 pr-2 text-right align-top whitespace-nowrap">{e.kind === "COBRANCA" ? formatBRL(e.amountCents) : ""}</td>
-                  <td className="py-2 pr-2 text-right align-top whitespace-nowrap">{e.kind === "PAGAMENTO" ? formatBRL(e.amountCents) : e.kind === "PENDENTE" ? <span className="text-amber-700" title={tr("Enviado para conta pendente")}>{formatBRL(e.amountCents)} ⏳</span> : ""}</td>
+                  <td className="py-2 pr-2 text-right align-top whitespace-nowrap">{e.kind === "PAGAMENTO" ? formatBRL(e.amountCents) : e.kind === "FATURADO" ? <span className="text-sky-700" title={tr("A empresa paga")}>{formatBRL(e.amountCents)} <Icon e="🏢" /></span> : e.kind === "PENDENTE" ? <span className="text-amber-700" title={tr("Enviado para conta pendente")}>{formatBRL(e.amountCents)} <Icon e="⏳" /></span> : ""}</td>
                   <td className="py-2 text-right align-top">
-                    {canReverse && open && !reversed && !isReversal && (
+                    {canReverse && open && !reversed && !isReversal && e.kind !== "FATURADO" && (
                       <button className="text-xs text-red-700 underline" onClick={() => setReversing(e)}>{tr("estornar")}</button>
                     )}
                   </td>
@@ -156,7 +170,7 @@ export function Folio({
 
 export function Balance({ balance }: { balance: number }) {
   const tr = useT();
-  if (balance === 0) return <div className="rounded-xl bg-emerald-50 px-4 py-2 text-right"><div className="text-xs text-emerald-700">{tr("Saldo")}</div><div className="text-2xl font-black text-emerald-700">{tr("Zerada ✓")}</div></div>;
+  if (balance === 0) return <div className="rounded-xl bg-emerald-50 px-4 py-2 text-right"><div className="text-xs text-emerald-700">{tr("Saldo")}</div><div className="text-2xl font-black text-emerald-700"><Rich text={tr("Zerada ✓")} /></div></div>;
   const owes = balance > 0;
   return (
     <div className={`rounded-xl px-4 py-2 text-right ${owes ? "bg-red-50" : "bg-sky-50"}`}>
@@ -189,7 +203,7 @@ function Frame({ title, onClose, children }: { title: string; onClose: () => voi
     <div className="mt-4 rounded-xl border-2 border-blue-200 p-4">
       <div className="mb-3 flex items-center justify-between">
         <h3 className="font-semibold">{tr(title)}</h3>
-        <button type="button" onClick={onClose} aria-label={tr("Fechar")} className="rounded px-2 text-lg hover:bg-zinc-100">✕</button>
+        <button type="button" onClick={onClose} aria-label={tr("Fechar")} className="rounded px-2 text-lg hover:bg-zinc-100"><Icon e="✕" /></button>
       </div>
       {children}
     </div>
@@ -199,14 +213,22 @@ function Frame({ title, onClose, children }: { title: string; onClose: () => voi
 export function PaymentForm({
   reservationId,
   suggested,
+  balance,
   options,
   onClose,
   onDone,
-}: FormProps & { reservationId: string; suggested: number; options: PaymentOptions }) {
+  onError,
+}: FormProps & { reservationId: string; suggested: number; balance: number; options: PaymentOptions; onError: (msg: string | null) => void }) {
   const tr = useT();
   const [method, setMethod] = useState<Method>(options.methods.includes("PIX") ? "PIX" : options.methods[0]);
   const [brand, setBrand] = useState("");
   const [amount, setAmount] = useState(suggested > 0 ? centsToInput(suggested) : "");
+  // A conta mudou (aqui ou em outro aparelho): o valor sugerido acompanha.
+  const [lastSuggested, setLastSuggested] = useState(suggested);
+  if (lastSuggested !== suggested) {
+    setLastSuggested(suggested);
+    setAmount(suggested > 0 ? centsToInput(suggested) : "");
+  }
   const [reference, setReference] = useState("");
   const [installments, setInstallments] = useState(1);
   const { pending, state, submit } = useSubmit();
@@ -218,7 +240,17 @@ export function PaymentForm({
         className="space-y-3"
         onSubmit={(e) => {
           e.preventDefault();
-          submit(() => addPaymentAction(reservationId, { method, amount, reference, installments, cardBrand: brand }), "Pagamento registrado.", onDone);
+          onError(null);
+          submit(
+            async () => {
+              const r = await addPaymentAction(reservationId, { method, amount, reference, installments, cardBrand: brand, expectedBalance: balance });
+              // O aviso fica FORA do formulário: ele some se a conta zerou em outro aparelho.
+              if (!r.ok && !r.fieldErrors) onError(r.error ?? "Não foi possível.");
+              return r;
+            },
+            "Pagamento registrado.",
+            onDone
+          );
         }}
       >
         <PaymentPicker options={options} method={method} onMethod={setMethod} brand={brand} onBrand={setBrand} />
@@ -249,7 +281,6 @@ export function PaymentForm({
         {(method === "CREDITO" || method === "DEBITO") && (
           <p className="text-xs text-zinc-500">{tr("O pagamento é feito na maquininha. Aqui só se registra — nunca digite o número do cartão.")}</p>
         )}
-        <FormMessage error={state.fieldErrors ? undefined : state.error} />
         {missingBrand && <p className="text-xs text-amber-700">{tr("Escolha a bandeira do cartão.")}</p>}
         <button className="btn bg-emerald-600 text-white hover:bg-emerald-700" disabled={pending || missingBrand}>{pending ? tr("Registrando...") : tr("Registrar pagamento")}</button>
       </form>

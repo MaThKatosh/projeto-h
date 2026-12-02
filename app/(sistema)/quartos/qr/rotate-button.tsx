@@ -12,7 +12,7 @@ export function RotateButton({ roomId }: { roomId: string }) {
   return (
     <button
       type="button"
-      className="no-print mt-1 text-[11px] text-zinc-500 underline"
+      className="no-print mt-1 text-xs text-zinc-500 underline"
       disabled={pending}
       onClick={() => {
         if (!confirm(tr("Trocar o código deste quarto? O QR antigo para de funcionar e é preciso imprimir de novo."))) return;
@@ -33,7 +33,7 @@ export function CopyLinkButton({ url }: { url: string }) {
   return (
     <button
       type="button"
-      className="no-print mt-1 mr-2 text-[11px] text-blue-700 underline"
+      className="no-print mt-1 mr-2 text-xs text-blue-700 underline"
       onClick={() => navigator.clipboard?.writeText(url).then(() => alert(tr("Link copiado.")), () => prompt(tr("Copie o link:"), url))}
     >
       {tr("copiar link")}

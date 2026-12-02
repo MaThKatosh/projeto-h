@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { FieldError, FormMessage } from "@/components/field-error";
 import { METHOD, METHODS, type Method } from "@/lib/folio/rules";
@@ -28,7 +29,7 @@ export function HotelForm({ settings }: { settings: HotelSettings }) {
         });
       }}
     >
-      <h2 className="font-semibold">{tr("🏢 Hotel")}</h2>
+      <h2 className="font-semibold"><Rich text={tr("🏢 Hotel")} /></h2>
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <label className="sm:col-span-2">
           <span className="text-xs text-zinc-500">{tr("Nome do hotel (aparece no menu e no login)")}</span>
@@ -62,7 +63,7 @@ export function HotelForm({ settings }: { settings: HotelSettings }) {
           {METHODS.map((m) => (
             <label key={m} className={`flex cursor-pointer items-center gap-2 rounded-lg border-2 px-3 py-2 text-sm ${s.enabledMethods.includes(m) ? "border-blue-600 bg-blue-50" : "border-zinc-200 text-zinc-500"}`}>
               <input type="checkbox" checked={s.enabledMethods.includes(m)} onChange={() => toggle(m)} />
-              {tr(METHOD[m].icon)} {tr(METHOD[m].label)}
+              <Icon e={METHOD[m].icon} /> {tr(METHOD[m].label)}
             </label>
           ))}
         </div>

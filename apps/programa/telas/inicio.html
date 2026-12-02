@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'">
+<title>SHM Hotel</title>
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<div class="box">
+  <img class="logo" src="icone.png" alt="">
+  <div id="opcoes">
+    <h1>Bem-vindo!</h1>
+    <p>Como este computador vai ser usado?</p>
+    <button class="op" id="b1">Computador principal<small>Guarda os dados do hotel. Escolha em um computador só, que fique ligado.</small></button>
+    <button class="op" id="b2">Conectar ao computador principal<small>Para os demais computadores do hotel.</small></button>
+  </div>
+  <form id="f1" novalidate hidden>
+    <h1>Computador principal</h1>
+    <p id="t1">Crie a senha do administrador. O usuário é <b>admin</b>.</p>
+    <div class="err" id="e1" hidden></div>
+    <div id="senhas">
+      <label>Senha (8 caracteres ou mais)<input id="s1" type="password" maxlength="128"></label>
+      <label>Repita a senha<input id="s2" type="password" maxlength="128"></label>
+    </div>
+    <label><input type="checkbox" id="junto" checked> Abrir junto com o Windows</label>
+    <button>Começar</button>
+    <button type="button" class="sec volta">Voltar</button>
+  </form>
+  <form id="f2" hidden>
+    <h1>Conectar</h1>
+    <p>O endereço aparece no computador principal, no menu <b>Computador principal → Outros computadores</b>.</p>
+    <div class="err" id="e2" hidden></div>
+    <label>Endereço<input id="end" placeholder="192.168.0.10:3000" spellcheck="false" required></label>
+    <button id="go">Conectar</button>
+    <button type="button" class="sec volta">Voltar</button>
+  </form>
+</div>
+<script src="inicio.js"></script>
+</body>
+</html>

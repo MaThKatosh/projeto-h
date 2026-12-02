@@ -21,7 +21,7 @@ export default async function NovaReservaPage({ searchParams }: { searchParams: 
   const walkIn = params.direto === "1";
 
   return (
-    <div className="max-w-5xl space-y-4">
+    <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-bold">{walkIn ? tr("Entrada direta (sem reserva)") : tr("Nova reserva")}</h1>
         <p className="text-sm text-zinc-500">

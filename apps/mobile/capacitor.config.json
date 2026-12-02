@@ -1,6 +1,6 @@
 {
   "appId": "br.com.projetoh.hotel",
-  "appName": "Sistema do Hotel",
+  "appName": "SHM Hotel",
   "webDir": "../conectar",
   "server": {
     "androidScheme": "https",

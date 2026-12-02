@@ -1,5 +1,6 @@
 "use client";
 
+import { Rich } from "@/components/icon";
 import Link from "next/link";
 import { useState, useTransition } from "react";
 import { useT } from "@/components/i18n";
@@ -14,7 +15,7 @@ export function IntegrationSection({ info, origin }: { info: TokenInfo; origin: 
 
   return (
     <section className="card space-y-3 p-5">
-      <h2 className="font-semibold">{tr("🌐 Portais e channel manager")}</h2>
+      <h2 className="font-semibold"><Rich text={tr("🌐 Portais e channel manager")} /></h2>
       <p className="text-sm">
         <b>{tr("Por arquivo:")}</b>{" "}{tr("baixe as reservas do Booking.com, Expedia / Hoteis.com etc. e importe em")}{" "}
         <Link href="/reservas/importar" className="text-blue-700 underline">{tr("Reservas → Importar do portal")}</Link>.

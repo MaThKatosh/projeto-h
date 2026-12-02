@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
@@ -23,7 +24,7 @@ export default async function AuditoriaPage() {
   const undoable = can(user.role, "undo") && lastValid && check.today === addDays(lastValid.businessDate, 1);
 
   return (
-    <div className="max-w-5xl space-y-5">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
           <h1 className="text-2xl font-bold">{tr("Auditoria noturna")}</h1>
@@ -79,7 +80,7 @@ export default async function AuditoriaPage() {
         <h2 className="font-semibold">{tr("2. O que vai acontecer")}</h2>
         <ul className="list-disc space-y-1 pl-5 text-sm">
           <li>
-            <b>{check.preview.nights}</b>{" "}{tr("diária(s) lançada(s) para")}{" "}<b>{check.preview.guests}</b>{" "}{tr("hóspede(s):")}{" "}<b>{formatBRL(check.preview.total)}</b>{" "}{tr("(com ISS e garagem).")}</li>
+            {tr("{0} diária(s) lançada(s) para {1} hóspede(s):", [check.preview.nights, check.preview.guests])}{" "}<b>{formatBRL(check.preview.total)}</b>{" "}{tr("(com ISS e garagem).")}</li>
           <li>{tr("Os números do dia {0} ficam guardados (ocupação, receita, recebido) para os relatórios.", [formatDate(check.today)])}</li>
           <li>{tr("A data do sistema passa para")}{" "}<b>{formatDate(check.next, true)}</b>.</li>
         </ul>
@@ -137,7 +138,7 @@ function Check({ ok, warn, title, hint, children }: { ok: boolean; warn?: boolea
   return (
     <div className="flex gap-3">
       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${ok ? "bg-emerald-600 text-white" : warn ? "bg-amber-400 text-amber-950" : "bg-red-600 text-white"}`}>
-        {ok ? "✓" : "!"}
+        {ok ? <Icon e="✓" /> : "!"}
       </span>
       <div className="min-w-0 flex-1">
         <div className="font-semibold">{tr(title)}</div>

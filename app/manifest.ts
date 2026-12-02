@@ -7,7 +7,7 @@ import { getHotelSettings } from "@/lib/settings";
 export const dynamic = "force-dynamic";
 
 export default async function manifest(): Promise<MetadataRoute.Manifest> {
-  let name = "Sistema do Hotel";
+  let name = "SHM Hotel";
   try {
     name = (await getHotelSettings(getDb())).hotelName || name;
   } catch {

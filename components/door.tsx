@@ -1,3 +1,4 @@
+import { Icon } from "@/components/icon";
 // Porta de quarto desenhada em CSS: cor = situação do quarto, plaquinha com o
 // número, maçaneta e um "aviso de porta" pendurado com o ícone da situação.
 export function Door({
@@ -28,8 +29,8 @@ export function Door({
         <span className="absolute top-[52%] right-2.5 h-3 w-3 rounded-full bg-gradient-to-br from-amber-200 to-amber-500 shadow" />
         {/* aviso pendurado na maçaneta */}
         {icon && (
-          <span className="absolute top-[60%] right-0.5 flex h-6 w-5 items-center justify-center rounded-b-md rounded-t-sm bg-white/90 text-[11px] leading-none text-zinc-800 shadow" aria-hidden>
-            {icon}
+          <span className="absolute top-[60%] right-0.5 flex h-6 w-5 items-center justify-center rounded-b-md rounded-t-sm bg-white/90 text-xs leading-none text-zinc-800 shadow" aria-hidden>
+            <Icon e={icon} />
           </span>
         )}
       </div>

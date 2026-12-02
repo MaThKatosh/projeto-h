@@ -18,7 +18,7 @@ export default async function UsuariosPage() {
   const roles = manageableRoles(me.role).map((r) => ({ value: r, label: ROLE_LABEL[r] }));
 
   return (
-    <div className="max-w-5xl space-y-6">
+    <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-bold">{tr("Usuários")}</h1>
         <p className="text-sm text-zinc-500">{tr("Cada funcionário tem seu usuário. O cargo define o que ele pode fazer. Você pode criar e editar cargos abaixo do seu{0}.", [me.role === "ADMIN" ? tr(" (como administrador, todos)") : ""])}</p>

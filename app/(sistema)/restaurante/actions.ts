@@ -50,6 +50,9 @@ export async function cancelItemAction(itemId: string, reason: string) {
 export async function posPaymentAction(comandaId: string, input: unknown) {
   return run((db, u) => svc.addPosPayment(db, u, comandaId, input), true);
 }
+export async function posRefundAction(comandaId: string, input: unknown) {
+  return run((db, u) => svc.refundPos(db, u, comandaId, input), true);
+}
 export async function closePaidAction(comandaId: string) {
   return run((db, u) => svc.closePaid(db, u, comandaId));
 }

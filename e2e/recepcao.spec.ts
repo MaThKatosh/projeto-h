@@ -118,8 +118,8 @@ test("gerência: ajuda, importar hóspedes e privacidade (LGPD)", async ({ page 
   });
   await expect(page.getByText("Novo: 1")).toBeVisible();
   await expect(page.getByText("Problema: 1")).toBeVisible();
-  await page.getByRole("button", { name: "Importar 1 hóspede(s)" }).click();
-  await expect(page.getByText("1 hóspede(s) importado(s).")).toBeVisible();
+  await page.getByRole("button", { name: "Importar 1 hóspede" }).click();
+  await expect(page.getByText("1 hóspede importado.")).toBeVisible();
 
   // exportar e anonimizar a importada
   await page.goto("/configuracoes/privacidade");
@@ -139,4 +139,29 @@ test("gerência: ajuda, importar hóspedes e privacidade (LGPD)", async ({ page 
   await p2.goto("http://localhost:3200/privacidade");
   await expect(p2.getByRole("heading", { name: /Política de privacidade/ })).toBeVisible();
   await anon.close();
+});
+
+test("nenhuma tela mostra texto quebrado", async ({ page }) => {
+  await login(page, "gerente");
+  await page.goto("/reservas?ver=grade");
+  await expect(page.locator("main").getByText("101", { exact: true }).first()).toBeVisible();
+  for (const path of ["/mapa", "/recepcao", "/reservas?ver=grade", "/reservas?ver=lista", "/reservas/nova", "/garagem", "/governanca", "/manutencao", "/financeiro", "/restaurante", "/frigobar", "/revenue", "/auditoria", "/relatorios", "/configuracoes", "/ajuda"]) {
+    await page.goto(path);
+    await expect(page.locator("main").getByRole("heading").first()).toBeVisible();
+    await expect(page.locator("main")).not.toContainText(/\[object|undefined|NaN/);
+  }
+  await page.goto("/reservas/nao-existe");
+  await expect(page.getByRole("heading", { name: "Página não encontrada" })).toBeVisible();
+});
+
+test("no celular nenhuma tela passa da largura", async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const page = await context.newPage();
+  await login(page, "gerente");
+  for (const path of ["/mapa", "/recepcao", "/reservas", "/reservas/nova", "/garagem", "/governanca", "/manutencao", "/financeiro", "/financeiro/pendentes", "/restaurante", "/frigobar", "/revenue", "/auditoria", "/relatorios", "/configuracoes", "/ajuda"]) {
+    await page.goto(path);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth), path).toBeLessThanOrEqual(390);
+  }
+  await page.goto("/mapa");
+  await context.close();
 });

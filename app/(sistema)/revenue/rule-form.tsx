@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon, Rich } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/i18n";
@@ -29,7 +30,7 @@ export function RuleForm({ types, rule, summary }: { types: { id: string; name: 
   if (!open) {
     return rule ? (
       <div className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm ${rule.active ? "border-zinc-200" : "border-dashed border-zinc-300 text-zinc-400"}`}>
-        <span>{summary}</span>
+        <span><Rich text={summary ?? ""} /></span>
         <button className="text-blue-700 underline" onClick={() => setOpen(true)}>{tr("editar")}</button>
       </div>
     ) : (
@@ -62,7 +63,7 @@ export function RuleForm({ types, rule, summary }: { types: { id: string; name: 
       <div className="flex flex-wrap gap-1.5">
         {RULE_KINDS.map((k) => (
           <button key={k} type="button" onClick={() => setKind(k)} className={`rounded-lg border px-3 py-1.5 ${kind === k ? "border-blue-600 bg-blue-600 text-white" : "border-zinc-300 bg-white"}`} title={tr(KIND_LABEL[k].hint)}>
-            {KIND_LABEL[k].icon} {tr(KIND_LABEL[k].label)}
+            <Icon e={KIND_LABEL[k].icon} /> {tr(KIND_LABEL[k].label)}
           </button>
         ))}
       </div>
@@ -75,7 +76,7 @@ export function RuleForm({ types, rule, summary }: { types: { id: string; name: 
         <label>
           <span className="text-xs text-zinc-500">{tr("Ajuste (%)")}</span>
           <input className="field" inputMode="decimal" value={adjust} onChange={(e) => setAdjust(e.target.value)} />
-          <span className="text-[11px] text-zinc-500">{tr("negativo = desconto")}</span>
+          <span className="text-xs text-zinc-500">{tr("negativo = desconto")}</span>
           <FieldError messages={state.fieldErrors?.adjustPercent} />
         </label>
         <label>

@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useActionState, useRef, useEffect } from "react";
 import { FieldError, FormMessage } from "@/components/field-error";
 import { createUserAction, updateUserAction, type FormState } from "./actions";
@@ -114,7 +115,7 @@ export function UserRow({
       <div className="mt-1 text-xs">
         <FieldError messages={state?.fieldErrors?.fullName ?? state?.fieldErrors?.password ?? state?.fieldErrors?.role} />
         {state?.error && !state.fieldErrors && <span className="text-red-600">{tr(state.error)}</span>}
-        {state?.success && <span className="text-emerald-700">✓ {tr(state.success)}</span>}
+        {state?.success && <span className="text-emerald-700"><Icon e="✓" /> {tr(state.success)}</span>}
       </div>
     </form>
   );

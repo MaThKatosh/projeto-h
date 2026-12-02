@@ -1,5 +1,6 @@
 "use client";
 
+import { Icon } from "@/components/icon";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { useT } from "@/components/i18n";
@@ -49,7 +50,7 @@ export function GuestRequestScreen({ token, requests }: { token: string; request
               }}
               className={`rounded-xl border-2 p-3 text-left text-sm font-semibold ${type === t ? "border-blue-600 bg-blue-50" : "border-zinc-200"} ${t === "OUTRO" ? "col-span-2" : ""}`}
             >
-              <span className="mr-1 text-xl">{REQUEST_LABEL[t].icon}</span>
+              <span className="mr-1 text-xl"><Icon e={REQUEST_LABEL[t].icon} /></span>
               {tr(REQUEST_LABEL[t].label)}
             </button>
           ))}
@@ -93,7 +94,7 @@ export function GuestRequestScreen({ token, requests }: { token: string; request
             {requests.map((r) => (
               <li key={r.id} className="flex items-start justify-between gap-2 border-b border-zinc-100 pb-2 last:border-0">
                 <span>
-                  {REQUEST_LABEL[r.type].icon} {tr(REQUEST_LABEL[r.type].label)}
+                  <Icon e={REQUEST_LABEL[r.type].icon} /> {tr(REQUEST_LABEL[r.type].label)}
                   {r.message && <span className="block text-xs text-zinc-500">{r.message}</span>}
                 </span>
                 <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${r.status === "CONCLUIDO" ? "bg-emerald-100 text-emerald-800" : r.status === "EM_ANDAMENTO" ? "bg-sky-100 text-sky-800" : "bg-amber-100 text-amber-800"}`}>
