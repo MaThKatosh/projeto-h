@@ -2,12 +2,13 @@ import { Icon, Rich } from "@/components/icon";
 import Link from "next/link";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
-import { getHotelSettings, getParkingDailyCents, listCardBrands } from "@/lib/settings";
+import { getHotelInfo, getHotelSettings, getParkingDailyCents, listCardBrands } from "@/lib/settings";
 import { getServiceFeeBp } from "@/lib/restaurant/service";
 import { formatBRL } from "@/lib/money";
 import { headers } from "next/headers";
 import { siteLog, tokenInfo } from "@/lib/integrations/service";
 import { BrandRow, HotelForm } from "./forms";
+import { HotelInfoForm } from "./hotel-info";
 import { IntegrationSection } from "./integration";
 import { SiteSection } from "./site-section";
 
@@ -18,8 +19,9 @@ export default async function ConfiguracoesPage() {
   const tr = await getT();
   await requirePermission("settings.manage");
   const db = getDb();
-  const [settings, brands, rooms, types, plans, menu, tables, users, parking, fee, lastRun, token, siteToken, siteRows, h] = await Promise.all([
+  const [settings, hotelInfo, brands, rooms, types, plans, menu, tables, users, parking, fee, lastRun, token, siteToken, siteRows, h] = await Promise.all([
     getHotelSettings(db),
+    getHotelInfo(db),
     listCardBrands(db),
     db.room.count({ where: { active: true } }),
     db.roomType.count(),
@@ -80,6 +82,7 @@ export default async function ConfiguracoesPage() {
       </section>
 
       <HotelForm settings={settings} />
+      <HotelInfoForm info={hotelInfo} />
 
       <section className="card space-y-2 p-5">
         <h2 className="font-semibold"><Rich text={tr("💳 Bandeiras de cartão")} /></h2>

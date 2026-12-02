@@ -206,6 +206,27 @@ export async function getFolio(db: Db, reservationId: string): Promise<FolioView
 // Lança diária (+ ISS + estacionamento) de cada noite que falta até
 // "until" (exclusive). Usado na recepção, no check-out e, na Fase 6,
 // pela auditoria noturna. actor null = sistema.
+// Para o grupo: saldo de cada conta + o que ainda será lançado até a saída.
+export async function groupBalances(db: Db, reservationIds: string[]) {
+  const [stays, rows, parkingDaily] = await Promise.all([
+    db.reservation.findMany({ where: { id: { in: reservationIds } }, select: staySelect }),
+    db.folioEntry.findMany({
+      where: { reservationId: { in: reservationIds } },
+      select: { reservationId: true, kind: true, amountCents: true, category: true, nightDate: true, reversalOfId: true, reversedAt: true },
+    }),
+    getParkingDailyCents(db),
+  ]);
+  return new Map(
+    stays.map((stay) => {
+      const mine = rows.filter((r) => r.reservationId === stay.id);
+      const open = stay.status === "CONFIRMADA" || stay.status === "HOSPEDADA";
+      const nights = open ? nightsToPost(toDateStr(stay.checkIn), toDateStr(stay.checkOut), postedNights(mine)) : [];
+      const forecast = nights.flatMap((n) => nightCharges(stay, n, parkingDaily)).reduce((t, c) => t + c.amountCents, 0);
+      return [stay.id, { ...folioTotals(mine), forecast }];
+    })
+  );
+}
+
 // O que seria lançado até "until", sem gravar nada (prévia da auditoria).
 export async function previewNights(db: Db, reservationIds: string[], until: DateStr) {
   const [stays, rows, parkingDaily] = await Promise.all([

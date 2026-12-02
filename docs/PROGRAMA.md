@@ -5,7 +5,7 @@ navegador, Docker nem internet. Código em `apps/programa`.
 
 ## Instalar
 
-1. Abra `SHM-Hotel-Instalador-1.2.2.exe` no computador que vai ficar sempre ligado.
+1. Abra `SHM-Hotel-Instalador-1.3.0.exe` no computador que vai ficar sempre ligado.
 2. O Windows avisa que não conhece o programa (ele não tem assinatura paga). Clique em
    **Mais informações** e em **Executar assim mesmo**.
 3. Escolha **Computador principal** e crie a senha do usuário `admin`.
@@ -29,7 +29,9 @@ abra esse endereço no navegador.
 Uma por dia e uma antes de cada atualização; ficam as 14 mais novas. No menu **Computador
 principal** dá para fazer na hora, voltar uma cópia e escolher uma segunda pasta (HD externo,
 OneDrive). Escolha a segunda pasta: sem ela, se o disco queimar, as cópias vão junto.
-A cópia tem dados de hóspedes e não tem senha: guarde em lugar seguro.
+A cópia tem dados de hóspedes. Para proteger, use **Computador principal → Senha das cópias de segurança**:
+as próximas cópias (`.shm`) só abrem com a senha. Anote a senha fora do computador: sem ela, ninguém
+consegue abrir a cópia em outro computador. As cópias antigas (`.zip`) continuam sem senha.
 
 ## Gerar o instalador de novo
 

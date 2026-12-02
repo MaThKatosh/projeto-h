@@ -6,6 +6,7 @@ import { audit } from "@/lib/audit";
 import { can } from "@/lib/permissions";
 import { METHODS, type Method } from "@/lib/folio/rules";
 import { LOCALES, type Locale } from "@/lib/i18n/locales";
+import { cleanCnpj, validCnpj } from "@/lib/billing/rules";
 
 // ================================================================
 // CONFIGURAÇÕES DO HOTEL (tabela Setting, chave/valor)
@@ -91,6 +92,43 @@ export async function saveHotelSettings(db: Db, actor: SessionUser, input: unkno
   if (!parsed.success) return { ok: false, error: "Revise os campos destacados.", fieldErrors: fieldErrors(parsed.error) };
   for (const [k, val] of Object.entries(parsed.data)) await write(db, k, val);
   await audit(db, "settings.hotel", { userId: actor.id, metadata: parsed.data });
+  return { ok: true };
+}
+
+// ----------------------------------------------------------------
+// Dados do hotel que saem nos documentos (comprovante, fatura, FNRH...)
+// ----------------------------------------------------------------
+
+const info = (max: number) => z.string().trim().max(max, `Máximo de ${max} caracteres.`).nullish().transform((v) => v || "");
+
+const hotelInfoSchema = z.object({
+  legalName: info(120),
+  cnpj: info(20).transform(cleanCnpj).refine((v) => !v || validCnpj(v), "CNPJ inválido. Confira os números."),
+  address: info(160),
+  city: info(80),
+  state: info(30),
+  zipCode: info(12),
+  phone: info(40),
+  email: info(120).refine((v) => !v || z.email().safeParse(v).success, "E-mail inválido."),
+  website: info(120),
+  // imagem pequena, já reduzida pela tela
+  logo: z.string().max(400_000, "Imagem grande demais.").regex(/^(data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+)?$/, "Imagem inválida.").nullish().transform((v) => v || ""),
+});
+export type HotelInfo = z.infer<typeof hotelInfoSchema>;
+
+const NO_INFO: HotelInfo = { legalName: "", cnpj: "", address: "", city: "", state: "", zipCode: "", phone: "", email: "", website: "", logo: "" };
+
+export async function getHotelInfo(db: Db): Promise<HotelInfo> {
+  const parsed = hotelInfoSchema.safeParse(await read(db, "hotelInfo"));
+  return parsed.success ? parsed.data : NO_INFO;
+}
+
+export async function saveHotelInfo(db: Db, actor: SessionUser, input: unknown): Promise<{ ok: true } | Failure> {
+  if (!can(actor.role, "settings.manage")) return { ok: false, error: "Seu cargo não pode mudar as configurações." };
+  const parsed = hotelInfoSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Revise os campos destacados.", fieldErrors: fieldErrors(parsed.error) };
+  await write(db, "hotelInfo", parsed.data);
+  await audit(db, "settings.hotel_info", { userId: actor.id, metadata: { ...parsed.data, logo: Boolean(parsed.data.logo) } });
   return { ok: true };
 }
 

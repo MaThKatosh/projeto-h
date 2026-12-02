@@ -633,6 +633,44 @@ export const REPORTS: ReportDef[] = [
     },
   },
   {
+    slug: "fechamentos-de-caixa",
+    title: "Fechamentos de caixa",
+    description: "Caixas fechados no período: esperado, contado e diferença de cada funcionário.",
+    group: "Financeiro",
+    roles: [...MANAGEMENT],
+    period: "range",
+    defaultPeriod: "month",
+    async run(db, p) {
+      const rows = await db.cashShift.findMany({
+        where: { closedDay: byBusinessDate(p) },
+        orderBy: { closedAt: "asc" },
+        select: { number: true, closedDay: true, openingCents: true, expectedCents: true, countedCents: true, note: true, user: { select: { fullName: true } } },
+      });
+      return {
+        columns: [
+          { key: "numero", label: "Caixa" },
+          { key: "dia", label: "Dia", type: "date" },
+          { key: "funcionario", label: "Funcionário" },
+          { key: "troco", label: "Troco inicial", type: "money" },
+          { key: "esperado", label: "Deveria ter", type: "money", total: true },
+          { key: "contado", label: "Contado", type: "money", total: true },
+          { key: "diferenca", label: "Diferença", type: "money", total: true },
+          { key: "obs", label: "Observação" },
+        ],
+        rows: rows.map((s) => ({
+          numero: String(s.number),
+          dia: toDateStr(s.closedDay!),
+          funcionario: s.user.fullName,
+          troco: s.openingCents,
+          esperado: s.expectedCents ?? 0,
+          contado: s.countedCents ?? 0,
+          diferenca: (s.countedCents ?? 0) - (s.expectedCents ?? 0),
+          obs: s.note ?? "",
+        })),
+      };
+    },
+  },
+  {
     slug: "receitas",
     title: "Receitas por tipo",
     description: "Cobranças lançadas no período, dia a dia, por tipo: diárias, ISS, estacionamento, restaurante, frigobar e outros.",

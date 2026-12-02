@@ -3,7 +3,8 @@ import { notFound } from "next/navigation";
 import { getDb } from "@/lib/db";
 import { requirePermission } from "@/lib/auth/dal";
 import { getReservation } from "@/lib/reservations/service";
-import { getHotelSettings } from "@/lib/settings";
+import { getHotelInfo, getHotelSettings, type HotelInfo } from "@/lib/settings";
+import { HotelHeader } from "@/components/hotel-header";
 import { GENDER_LABEL, PURPOSE_LABEL, TRANSPORT_LABEL, missingFnrh } from "@/lib/guests/fnrh";
 import type { GuestView } from "@/lib/guests/service";
 import { getT } from "@/lib/i18n/server";
@@ -21,7 +22,7 @@ export default async function FnrhPage({ params }: { params: Promise<{ id: strin
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
-  const [r, settings] = await Promise.all([getReservation(db, id), getHotelSettings(db)]);
+  const [r, settings, info] = await Promise.all([getReservation(db, id), getHotelSettings(db), getHotelInfo(db)]);
   if (!r) notFound();
   const tr = await getT();
   const people = [r.guest, ...r.companions];
@@ -34,7 +35,7 @@ export default async function FnrhPage({ params }: { params: Promise<{ id: strin
         <PrintButton />
       </div>
       {people.map((g, i) => (
-        <Sheet key={g.id} tr={tr} hotel={settings.hotelName} g={g} titular={i === 0} r={r} plates={plates} />
+        <Sheet key={g.id} tr={tr} hotel={settings.hotelName} info={info} g={g} titular={i === 0} r={r} plates={plates} />
       ))}
     </div>
   );
@@ -43,6 +44,7 @@ export default async function FnrhPage({ params }: { params: Promise<{ id: strin
 function Sheet({
   tr,
   hotel,
+  info,
   g,
   titular,
   r,
@@ -50,6 +52,7 @@ function Sheet({
 }: {
   tr: TFunction;
   hotel: string;
+  info: HotelInfo;
   g: GuestView;
   titular: boolean;
   r: NonNullable<Awaited<ReturnType<typeof getReservation>>>;
@@ -60,8 +63,8 @@ function Sheet({
     <section className="card break-after-page p-4 sm:p-6 text-sm print:break-after-page">
       <header className="mb-4 flex items-start justify-between border-b border-zinc-300 pb-3">
         <div>
-          <div className="text-xs tracking-wide text-zinc-500 uppercase">{hotel}</div>
-          <h1 className="text-lg font-bold">{tr("Ficha Nacional de Registro de Hóspedes (FNRH)")}</h1>
+          <HotelHeader name={hotel} info={info} />
+          <h1 className="mt-2 text-lg font-bold">{tr("Ficha Nacional de Registro de Hóspedes (FNRH)")}</h1>
         </div>
         <div className="text-right text-xs text-zinc-600">
           <div>{tr("Reserva nº {0}", [r.number])}</div>

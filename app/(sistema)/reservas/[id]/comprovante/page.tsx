@@ -6,11 +6,12 @@ import { getReservation } from "@/lib/reservations/service";
 import { getFolio } from "@/lib/folio/service";
 import { buildReceipt, CATEGORY_LABEL, METHOD } from "@/lib/folio/rules";
 import { pendingForReservation } from "@/lib/pending/service";
-import { getHotelSettings } from "@/lib/settings";
+import { getHotelInfo, getHotelSettings } from "@/lib/settings";
 import { formatDate } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { dateTime } from "@/components/time";
 import { getT } from "@/lib/i18n/server";
+import { HotelHeader } from "@/components/hotel-header";
 import { PrintButton } from "../../../relatorios/[slug]/print-button";
 
 export const dynamic = "force-dynamic";
@@ -22,7 +23,7 @@ export default async function ComprovantePage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!/^[0-9a-f-]{36}$/i.test(id)) notFound();
   const db = getDb();
-  const [r, folio, pendings, settings] = await Promise.all([getReservation(db, id), getFolio(db, id), pendingForReservation(db, id), getHotelSettings(db)]);
+  const [r, folio, pendings, settings, info] = await Promise.all([getReservation(db, id), getFolio(db, id), pendingForReservation(db, id), getHotelSettings(db), getHotelInfo(db)]);
   if (!r || !folio) notFound();
   const tr = await getT();
   const c = buildReceipt(folio.entries, pendings);
@@ -46,8 +47,8 @@ export default async function ComprovantePage({ params }: { params: Promise<{ id
       <section className="card p-4 text-sm sm:p-6">
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-zinc-300 pb-3">
           <div>
-            <div className="text-xs tracking-wide text-zinc-500 uppercase">{settings.hotelName}</div>
-            <h1 className="text-lg font-bold">{tr("Comprovante de pagamento (provisório)")}</h1>
+            <HotelHeader name={settings.hotelName} info={info} />
+            <h1 className="mt-2 text-lg font-bold">{tr("Comprovante de pagamento (provisório)")}</h1>
           </div>
           <div className="text-right text-xs text-zinc-600">
             <div>{tr("Reserva nº {0}", [r.number])}</div>

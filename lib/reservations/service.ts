@@ -281,6 +281,7 @@ export type ReservationDetail = ReservationRow & {
   vehicleList: { id: string; plate: string; model: string | null; color: string | null; spot: string | null; enteredAt: string; exitedAt: string | null }[];
   events: { id: string; type: string; message: string | null; userName: string; createdAt: string }[];
   totals: ReturnType<typeof computeTotals>;
+  group: { id: string; number: number; name: string } | null;
 };
 
 export async function getReservation(db: Db, id: string): Promise<ReservationDetail | null> {
@@ -300,6 +301,7 @@ export async function getReservation(db: Db, id: string): Promise<ReservationDet
       checkedInAt: true,
       checkedOutAt: true,
       createdBy: { select: { fullName: true } },
+      group: { select: { id: true, number: true, name: true } },
       travelPurpose: true,
       transport: true,
       arrivingFrom: true,
@@ -322,6 +324,7 @@ export async function getReservation(db: Db, id: string): Promise<ReservationDet
     issBasisPoints: r.issBasisPoints,
     notes: r.notes,
     cancelReason: r.cancelReason,
+    group: r.group,
     createdAt: r.createdAt.toISOString(),
     checkedInAt: r.checkedInAt?.toISOString() ?? null,
     checkedOutAt: r.checkedOutAt?.toISOString() ?? null,

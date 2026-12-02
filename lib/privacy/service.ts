@@ -73,12 +73,21 @@ async function scrubTexts(db: Db, guestId: string, fullName: string) {
   }
   const stays = await db.reservation.findMany({
     where: { OR: [{ guestId }, { companions: { some: { guestId } } }] },
-    select: { id: true, guestId: true, cancelReason: true, vehicles: { select: { plate: true } } },
+    select: { id: true, guestId: true, cancelReason: true, group: true, vehicles: { select: { plate: true } } },
   });
   for (const r of stays) {
     const holder = r.guestId === guestId;
     const plates = holder ? r.vehicles.map((v) => v.plate).filter((p) => p !== "ANONIM") : [];
     const clean = (s: string) => [fullName, ...plates].reduce((t, w) => (w.length >= 3 ? t.replace(new RegExp(w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "gi"), w === fullName ? ANON_PREFIX : "ANONIM") : t), s);
+
+    if (r.group) {
+      const g = r.group;
+      const isContact = g.contactName?.trim().toLowerCase() === fullName.trim().toLowerCase();
+      await db.reservationGroup.update({
+        where: { id: g.id },
+        data: { name: clean(g.name), notes: g.notes && clean(g.notes), ...(isContact ? { contactName: null, contactPhone: null } : {}) },
+      });
+    }
 
     const events = await db.reservationEvent.findMany({ where: { reservationId: r.id, message: { not: null } }, select: { id: true, message: true } });
     for (const e of events) if (clean(e.message!) !== e.message) await db.reservationEvent.update({ where: { id: e.id }, data: { message: clean(e.message!) } });

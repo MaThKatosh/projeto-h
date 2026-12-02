@@ -231,19 +231,63 @@ async function fazBackup() {
 }
 
 async function restaurar() {
-  const r = await dialog.showOpenDialog(win, { title: "Escolha a cópia de segurança", defaultPath: motor.backups, filters: [{ name: "Cópia do sistema", extensions: ["zip"] }], properties: ["openFile"] });
+  const r = await dialog.showOpenDialog(win, { title: "Escolha a cópia de segurança", defaultPath: motor.backups, filters: [{ name: "Cópia do sistema", extensions: ["shm", "zip"] }], properties: ["openFile"] });
   if (r.canceled) return;
   const { response } = await mensagem({ type: "warning", title: "Voltar para esta cópia?", message: "O sistema volta a ser como era no momento da cópia.", detail: "O que foi feito depois dela deixa de aparecer. Os dados atuais ficam guardados na pasta do sistema.", buttons: ["Cancelar", "Voltar para a cópia"], defaultId: 0, cancelId: 0 });
   if (response !== 1) return;
   await tela("abrindo.html");
   try {
-    await motor.restaura(r.filePaths[0]);
+    await motor.restaura(r.filePaths[0], (erro) => pedeSenha("abrir", erro));
   } catch (e) {
     log(e);
     dialog.showErrorBox("Não consegui voltar a cópia", e.message);
   }
   await motor.desliga();
   await iniciaPrincipal();
+}
+
+let respondeSenha = null;
+// Janelinha de senha. Devolve a senha, ou null se a pessoa fechou.
+function pedeSenha(modo, erro = "") {
+  return new Promise((ok) => {
+    const w = new BrowserWindow({
+      parent: win, modal: true, width: 460, height: 560, resizable: false, minimizable: false, title: "Senha das cópias", backgroundColor: "#f4f4f5", icon: path.join(telas, "icone.png"),
+      webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, "preload.js") },
+    });
+    w.setMenu(null);
+    let senha = null;
+    respondeSenha = (id, s) => {
+      if (id !== w.webContents.id) return;
+      senha = s;
+      w.close();
+    };
+    w.on("closed", () => ok(senha));
+    w.loadFile(path.join(telas, "senha.html"), { query: { modo, erro } });
+  });
+}
+
+async function senhaCopias() {
+  mostra();
+  try {
+    if (motor.cfg.copiaSenha) {
+      const { response } = await mensagem({ type: "question", title: "Senha das cópias", message: "As cópias de segurança estão com senha.", detail: "Trocar ou tirar vale para as próximas cópias. As antigas continuam com a senha de quando foram feitas.", buttons: ["Cancelar", "Trocar a senha", "Tirar a senha"], defaultId: 0, cancelId: 0 });
+      if (response === 0) return;
+      if (response === 2) {
+        const c = await mensagem({ type: "warning", title: "Tirar a senha?", message: "Quem pegar uma cópia vai poder ler os dados dos hóspedes.", buttons: ["Cancelar", "Tirar a senha"], defaultId: 0, cancelId: 0 });
+        if (c.response !== 1) return;
+        await motor.senhaCopia(null);
+        return mensagem({ message: "Pronto: as próximas cópias saem sem senha." });
+      }
+    }
+    const senha = await pedeSenha("criar");
+    if (!senha) return;
+    await motor.senhaCopia(senha);
+    await motor.backup("manual");
+    await mensagem({ type: "info", title: "Senha das cópias", message: "Pronto: as cópias agora saem com senha.", detail: "Uma cópia já foi feita com ela. Anote a senha fora deste computador: sem ela não dá para abrir as cópias em outro.\n\nAs cópias antigas continuam como eram. Se elas estiverem em um lugar que outras pessoas acessam, apague-as." });
+  } catch (e) {
+    log(e);
+    dialog.showErrorBox("Não consegui concluir", e.message);
+  }
 }
 
 async function pastaExtra() {
@@ -282,6 +326,7 @@ function menu() {
       { label: "Fazer cópia de segurança agora", click: so(fazBackup) },
       { label: "Voltar uma cópia de segurança...", click: so(restaurar) },
       { label: "Pasta da segunda cópia...", click: so(pastaExtra) },
+      { label: "Senha das cópias de segurança...", click: so(senhaCopias) },
       { label: "Abrir a pasta das cópias", click: so(() => shell.openPath(motor.backups)) },
     ] },
     { label: "Ajuda", submenu: [
@@ -332,6 +377,7 @@ ipcMain.handle("conectar", async (e, texto) => {
   abre(alvo);
   return {};
 });
+ipcMain.handle("senhaCopia", (e, s) => { if (daCasa(e) && typeof s === "string" && s.length <= 128) respondeSenha?.(e.sender.id, s); });
 ipcMain.handle("tentar", (e) => { if (daCasa(e)) comeca(); });
 ipcMain.handle("trocar", (e) => { if (daCasa(e) && escolha()?.modo !== "principal") trocar(); });
 

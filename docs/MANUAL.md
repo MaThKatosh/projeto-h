@@ -124,6 +124,28 @@ Arquivo gerado de `lib/help/content.ts` — edite lá e rode `npx tsx scripts/ge
 3. Rodar auditoria: lança as diárias da noite e vira a data do sistema.
 4. Rodou por engano? O gerente usa "Desfazer a auditoria".
 
+## 💵 Caixa do turno
+
+*Para: Admin, Gerente, Recepção, Restaurante*
+
+1. Em Caixa, conte o troco da gaveta e clique em Abrir caixa. Cada pessoa tem o seu.
+2. Tudo o que você receber entra sozinho no seu caixa: quarto, restaurante, pendentes e faturas.
+3. Tirou ou colocou dinheiro na gaveta? Registre na hora, com o motivo.
+4. No fim do turno, use 🔒 Fechar caixa e conte todo o dinheiro. O sistema mostra se sobrou ou faltou.
+5. O gerente vê todos os caixas e o relatório Fechamentos de caixa.
+
+> 💡 Caixa fechado não reabre. Se contou errado, explique na observação antes de confirmar.
+
+## 👥 Reservas de grupo
+
+*Para: Admin, Gerente, Recepção*
+
+1. Em Reservas → 👥 Grupos → + Novo grupo: escolha as datas e quantos quartos de cada tipo.
+2. Se faltar um quarto, nada é reservado. Cada quarto vira uma reserva normal, com a própria conta.
+3. Na tela do grupo: receba de uma vez, lance as diárias de todos, passe para a empresa e faça o check-out junto.
+4. O check-out do grupo só sai de quem está com a conta zerada. Os outros ficam na lista com o motivo.
+5. 🖨 Imprimir tira o extrato do grupo. Em Editar dá para incluir uma reserva já feita.
+
 ## 📊 Relatórios
 
 *Para: Admin, Gerente, Recepção*
@@ -137,8 +159,10 @@ Arquivo gerado de `lib/help/content.ts` — edite lá e rode `npx tsx scripts/ge
 *Para: Admin, Gerente*
 
 1. Configurações: nome do hotel, horários, formas de pagamento, bandeiras, idioma padrão, channel manager.
-2. Cadastro de quartos, Tarifas (com ISS e vagas da garagem), Cardápio e Usuários.
-3. 📈 Revenue: ocupação prevista, preço sugerido e regras (fim de semana, eventos, ocupação alta).
-4. Corrigir erros: desfazer check-in/check-out/auditoria, reativar reserva, estornar — sempre com motivo.
-5. Privacidade (LGPD): em Configurações → Privacidade dos hóspedes.
+2. Dados do hotel nos documentos: em Configurações, preencha CNPJ, endereço, telefone e logotipo.
+3. Cópia de segurança com senha: no programa do computador principal, menu Computador principal → Senha das cópias de segurança. Anote a senha: sem ela a cópia não abre.
+4. Cadastro de quartos, Tarifas (com ISS e vagas da garagem), Cardápio e Usuários.
+5. 📈 Revenue: ocupação prevista, preço sugerido e regras (fim de semana, eventos, ocupação alta).
+6. Corrigir erros: desfazer check-in/check-out/auditoria, reativar reserva, estornar — sempre com motivo.
+7. Privacidade (LGPD): em Configurações → Privacidade dos hóspedes.
 

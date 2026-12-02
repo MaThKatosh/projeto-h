@@ -93,7 +93,7 @@ export async function runAudit(db: Db, actor: SessionUser): Promise<({ ok: true;
   const run = await db.auditRun.create({ data: { businessDate: day, nextDate: fromDateStr(check.next), userId: actor.id }, select: { id: true } });
 
   // 1. Diárias
-  const inHouse = await db.reservation.findMany({ where: { status: "HOSPEDADA" }, select: { id: true, adults: true, children: true } });
+  const inHouse = await db.reservation.findMany({ where: { status: "HOSPEDADA" }, orderBy: { id: "asc" }, select: { id: true, adults: true, children: true } });
   let nights = 0;
   let total = 0;
   for (const r of inHouse) {

@@ -8,6 +8,7 @@ import type { Role } from "@/lib/permissions";
 export type HelpTopic = { id: string; icon: string; title: string; roles: Role[] | "todos"; steps: string[]; tip?: string };
 
 const FRONT: Role[] = ["ADMIN", "GERENTE", "RECEPCAO"];
+const CASH: Role[] = ["ADMIN", "GERENTE", "RECEPCAO", "RESTAURANTE"];
 const MGMT: Role[] = ["ADMIN", "GERENTE"];
 
 export const HELP: HelpTopic[] = [
@@ -165,6 +166,33 @@ export const HELP: HelpTopic[] = [
     ],
   },
   {
+    id: "caixa",
+    icon: "💵",
+    title: "Caixa do turno",
+    roles: CASH,
+    steps: [
+      "Em Caixa, conte o troco da gaveta e clique em Abrir caixa. Cada pessoa tem o seu.",
+      "Tudo o que você receber entra sozinho no seu caixa: quarto, restaurante, pendentes e faturas.",
+      "Tirou ou colocou dinheiro na gaveta? Registre na hora, com o motivo.",
+      "No fim do turno, use 🔒 Fechar caixa e conte todo o dinheiro. O sistema mostra se sobrou ou faltou.",
+      "O gerente vê todos os caixas e o relatório Fechamentos de caixa.",
+    ],
+    tip: "Caixa fechado não reabre. Se contou errado, explique na observação antes de confirmar.",
+  },
+  {
+    id: "grupos",
+    icon: "👥",
+    title: "Reservas de grupo",
+    roles: FRONT,
+    steps: [
+      "Em Reservas → 👥 Grupos → + Novo grupo: escolha as datas e quantos quartos de cada tipo.",
+      "Se faltar um quarto, nada é reservado. Cada quarto vira uma reserva normal, com a própria conta.",
+      "Na tela do grupo: receba de uma vez, lance as diárias de todos, passe para a empresa e faça o check-out junto.",
+      "O check-out do grupo só sai de quem está com a conta zerada. Os outros ficam na lista com o motivo.",
+      "🖨 Imprimir tira o extrato do grupo. Em Editar dá para incluir uma reserva já feita.",
+    ],
+  },
+  {
     id: "relatorios",
     icon: "📊",
     title: "Relatórios",
@@ -182,6 +210,8 @@ export const HELP: HelpTopic[] = [
     roles: MGMT,
     steps: [
       "Configurações: nome do hotel, horários, formas de pagamento, bandeiras, idioma padrão, channel manager.",
+      "Dados do hotel nos documentos: em Configurações, preencha CNPJ, endereço, telefone e logotipo.",
+      "Cópia de segurança com senha: no programa do computador principal, menu Computador principal → Senha das cópias de segurança. Anote a senha: sem ela a cópia não abre.",
       "Cadastro de quartos, Tarifas (com ISS e vagas da garagem), Cardápio e Usuários.",
       "📈 Revenue: ocupação prevista, preço sugerido e regras (fim de semana, eventos, ocupação alta).",
       "Corrigir erros: desfazer check-in/check-out/auditoria, reativar reserva, estornar — sempre com motivo.",

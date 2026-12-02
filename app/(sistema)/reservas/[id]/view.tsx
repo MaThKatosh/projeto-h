@@ -122,6 +122,7 @@ export function ReservationView({
             {late && <span className="rounded bg-red-600 px-2 py-0.5 text-sm text-white">{tr("atrasada")}</span>}
             {leavingToday && <span className="rounded bg-amber-500 px-2 py-0.5 text-sm text-white">{tr("sai hoje")}</span>}
           </h1>
+          {r.group && <Link href={`/reservas/grupos/${r.group.id}`} className="block text-sm text-blue-700 underline">{tr("Grupo nº {0}", [r.group.number])}: {r.group.name}</Link>}
           <LiveRefresher types={["reservations.changed"]} />
         </div>
 

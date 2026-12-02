@@ -50,6 +50,7 @@ export default async function ReservasPage({
             <Link href="/reservas?ver=grade" className={`rounded-md px-3 py-1.5 text-sm ${view === "grade" ? "bg-blue-600 text-white" : ""}`}><Rich text={tr("▦ Mapa de reservas")} /></Link>
             <Link href="/reservas?ver=lista" className={`rounded-md px-3 py-1.5 text-sm ${view === "lista" ? "bg-blue-600 text-white" : ""}`}><Rich text={tr("☰ Lista")} /></Link>
           </div>
+          <Link href="/reservas/grupos" className="btn-secondary"><Rich text={tr("👥 Grupos")} /></Link>
           {can(user.role, "reservations.manage") && (
             <>
               <Link href="/reservas/importar" className="btn-secondary"><Rich text={tr("⇪ Importar do portal")} /></Link>

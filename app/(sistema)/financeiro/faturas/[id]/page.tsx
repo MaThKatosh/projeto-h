@@ -8,9 +8,10 @@ import { formatDate } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { formatCnpj, INVOICE_STATE } from "@/lib/billing/rules";
 import { getInvoice } from "@/lib/billing/service";
-import { getHotelSettings, listCardBrands } from "@/lib/settings";
+import { getHotelInfo, getHotelSettings, listCardBrands } from "@/lib/settings";
 import { LiveRefresher } from "@/components/live-refresher";
 import { getT } from "@/lib/i18n/server";
+import { HotelHeader } from "@/components/hotel-header";
 import { PrintButton } from "../../../relatorios/[slug]/print-button";
 import { InvoicePanel } from "./panel";
 
@@ -21,7 +22,7 @@ export default async function FaturaPage({ params }: { params: Promise<{ id: str
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const db = getDb();
-  const [i, settings, brands] = await Promise.all([getInvoice(db, id), getHotelSettings(db), listCardBrands(db, true)]);
+  const [i, settings, info, brands] = await Promise.all([getInvoice(db, id), getHotelSettings(db), getHotelInfo(db), listCardBrands(db, true)]);
   if (!i) notFound();
   const tr = await getT();
   const st = INVOICE_STATE[i.state];
@@ -39,8 +40,8 @@ export default async function FaturaPage({ params }: { params: Promise<{ id: str
       <section className="card p-4 text-sm sm:p-6">
         <header className="mb-4 flex flex-wrap items-start justify-between gap-2 border-b border-zinc-300 pb-3">
           <div>
-            <div className="text-xs tracking-wide text-zinc-500 uppercase">{settings.hotelName}</div>
-            <h1 className="text-lg font-bold">{tr("Fatura nº {0}", [i.number])} <span className={`ml-1 rounded px-2 py-0.5 text-xs font-semibold ${st.cls}`}>{tr(st.label)}</span></h1>
+            <HotelHeader name={settings.hotelName} info={info} />
+            <h1 className="mt-2 text-lg font-bold">{tr("Fatura nº {0}", [i.number])} <span className={`ml-1 rounded px-2 py-0.5 text-xs font-semibold ${st.cls}`}>{tr(st.label)}</span></h1>
           </div>
           <div className="text-right text-xs text-zinc-600">
             <div>{tr("Emissão")}: {formatDate(i.issueDate, true)}</div>

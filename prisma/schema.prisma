@@ -71,6 +71,9 @@ model User {
   posPayments         PosPayment[]
   auditRuns           AuditRun[]         @relation("AuditRunner")
   auditUndos          AuditRun[]         @relation("AuditUndoer")
+  cashShifts          CashShift[]        @relation("CashShiftUser")
+  cashShiftsClosed    CashShift[]        @relation("CashShiftCloser")
+  cashMovements       CashMovement[]
 }
 
 model AuthSession {
@@ -444,11 +447,14 @@ model Reservation {
   bills      CompanyBill[]
   requests   GuestRequest[]
   comandas   Comanda[]
+  groupId    String?            @db.Uuid
+  group      ReservationGroup?  @relation(fields: [groupId], references: [id], onDelete: SetNull)
 
   @@index([status, checkIn])
   @@index([status, checkOut])
   @@index([roomId])
   @@index([guestId])
+  @@index([groupId])
 }
 
 // Acompanhantes (o titular fica em Reservation.guestId).
@@ -593,9 +599,13 @@ model FolioEntry {
   reversalOf  FolioEntry? @relation("Reversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
   reversal    FolioEntry? @relation("Reversal")
   auditRun    AuditRun?   @relation(fields: [auditRunId], references: [id], onDelete: Restrict)
+  // caixa aberto de quem registrou (preenchido pelo banco)
+  cashShiftId String?     @db.Uuid
+  cashShift   CashShift?  @relation(fields: [cashShiftId], references: [id], onDelete: Restrict)
 
   @@index([reservationId, createdAt])
   @@index([businessDate, kind])
+  @@index([cashShiftId])
 }
 
 // ================================================================
@@ -721,10 +731,14 @@ model PosPayment {
   createdById  String?       @db.Uuid
   createdAt    DateTime      @default(now())
 
-  comanda   Comanda @relation(fields: [comandaId], references: [id], onDelete: Restrict)
-  createdBy User?   @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  comanda     Comanda    @relation(fields: [comandaId], references: [id], onDelete: Restrict)
+  createdBy   User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  // caixa aberto de quem registrou (preenchido pelo banco)
+  cashShiftId String?    @db.Uuid
+  cashShift   CashShift? @relation(fields: [cashShiftId], references: [id], onDelete: Restrict)
 
   @@index([businessDate])
+  @@index([cashShiftId])
 }
 
 // ================================================================
@@ -824,8 +838,12 @@ model PendingPayment {
 
   pendingAccount PendingAccount @relation(fields: [pendingAccountId], references: [id], onDelete: Restrict)
   createdBy      User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  // caixa aberto de quem registrou (preenchido pelo banco)
+  cashShiftId    String?        @db.Uuid
+  cashShift      CashShift?     @relation(fields: [cashShiftId], references: [id], onDelete: Restrict)
 
   @@index([businessDate])
+  @@index([cashShiftId])
 }
 
 // ================================================================
@@ -1018,11 +1036,86 @@ model InvoicePayment {
   reversalOfId  String?       @unique @db.Uuid
   reverseReason String?
 
-  invoice    Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
-  createdBy  User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
-  reversalOf InvoicePayment? @relation("InvoicePaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
-  reversal   InvoicePayment? @relation("InvoicePaymentReversal")
+  invoice     Invoice         @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+  createdBy   User?           @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  reversalOf  InvoicePayment? @relation("InvoicePaymentReversal", fields: [reversalOfId], references: [id], onDelete: Restrict)
+  reversal    InvoicePayment? @relation("InvoicePaymentReversal")
+  // caixa aberto de quem registrou (preenchido pelo banco)
+  cashShiftId String?         @db.Uuid
+  cashShift   CashShift?      @relation(fields: [cashShiftId], references: [id], onDelete: Restrict)
 
   @@index([businessDate])
   @@index([invoiceId])
+  @@index([cashShiftId])
+}
+
+// ================================================================
+// CAIXA POR TURNO
+// ================================================================
+// Cada funcionário abre o seu. Os recebimentos entram sozinhos (gatilho no
+// banco): esperado = troco inicial + dinheiro recebido + entradas - retiradas.
+
+model CashShift {
+  id            String    @id @default(uuid()) @db.Uuid
+  number        Int       @unique @default(autoincrement())
+  userId        String    @db.Uuid
+  openingCents  Int
+  openedAt      DateTime  @default(now())
+  openedDay     DateTime  @db.Date
+  closedAt      DateTime?
+  closedDay     DateTime? @db.Date
+  closedById    String?   @db.Uuid
+  countedCents  Int? // contado na gaveta
+  expectedCents Int? // calculado na hora de fechar
+  note          String?
+
+  user      User             @relation("CashShiftUser", fields: [userId], references: [id], onDelete: Restrict)
+  closedBy  User?            @relation("CashShiftCloser", fields: [closedById], references: [id], onDelete: SetNull)
+  movements CashMovement[]
+  folio     FolioEntry[]
+  pos       PosPayment[]
+  pending   PendingPayment[]
+  invoices  InvoicePayment[]
+
+  // Um caixa aberto por pessoa: índice parcial na migration.
+  @@index([userId, openedAt])
+  @@index([closedDay])
+}
+
+enum CashMovementKind {
+  ENTRADA // reforço de troco
+  SAIDA // retirada (sangria), despesa pequena
+}
+
+model CashMovement {
+  id          String           @id @default(uuid()) @db.Uuid
+  shiftId     String           @db.Uuid
+  kind        CashMovementKind
+  amountCents Int
+  reason      String
+  createdById String?          @db.Uuid
+  createdAt   DateTime         @default(now())
+
+  shift     CashShift @relation(fields: [shiftId], references: [id], onDelete: Restrict)
+  createdBy User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([shiftId])
+}
+
+// ================================================================
+// RESERVAS DE GRUPO
+// ================================================================
+// Cada quarto continua com a sua conta; o grupo mostra e recebe tudo junto.
+
+model ReservationGroup {
+  id           String   @id @default(uuid()) @db.Uuid
+  number       Int      @unique @default(autoincrement())
+  name         String
+  contactName  String?
+  contactPhone String?
+  notes        String?
+  createdById  String?  @db.Uuid
+  createdAt    DateTime @default(now())
+
+  reservations Reservation[]
 }

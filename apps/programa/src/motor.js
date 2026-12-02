@@ -4,6 +4,7 @@ const crypto = require("node:crypto");
 const fs = require("node:fs");
 const net = require("node:net");
 const path = require("node:path");
+const cofre = require("./cofre.js");
 
 class Motor {
   // base: pasta dos dados (só letras simples no caminho: o PostgreSQL exige)
@@ -195,11 +196,20 @@ class Motor {
     } finally {
       await c.end();
     }
-    const zip = path.join(this.backups, nome + ".zip");
+    const senha = this.cfg.copiaSenha;
+    const zip = path.join(this.backups, nome + (senha ? ".shm" : ".zip"));
     const parte = path.join(this.base, "copia-parte.zip");
-    await this.zip(["-a", "-cf", parte, "-C", tmp, "."]);
-    fs.renameSync(parte, zip);
-    fs.rmSync(tmp, { recursive: true, force: true });
+    try {
+      await this.zip(["-a", "-cf", parte, "-C", tmp, "."]);
+      if (senha) {
+        await cofre.tranca(parte, parte + ".shm", senha);
+        fs.renameSync(parte + ".shm", zip);
+      } else fs.renameSync(parte, zip);
+    } finally {
+      fs.rmSync(parte, { force: true });
+      fs.rmSync(parte + ".shm", { force: true });
+      fs.rmSync(tmp, { recursive: true, force: true });
+    }
     const extra = this.cfg.copiaExtra;
     if (extra) {
       try {
@@ -219,12 +229,51 @@ class Motor {
   }
   ultimoBackup() {
     try {
-      return Math.max(0, ...fs.readdirSync(this.backups).filter((f) => f.endsWith(".zip")).map((f) => fs.statSync(path.join(this.backups, f)).mtimeMs));
+      return Math.max(0, ...fs.readdirSync(this.backups).filter((f) => /\.(zip|shm)$/.test(f)).map((f) => fs.statSync(path.join(this.backups, f)).mtimeMs));
     } catch { return 0; }
   }
 
   // Volta uma cópia. Os dados atuais são guardados ao lado, nunca apagados.
-  async restaura(zip) {
+  // Cópia com senha: usa a senha guardada ou pede (pede devolve a senha, ou nada
+  // se a pessoa desistiu). Devolve false quando desistiu.
+  async restaura(arquivo, pede) {
+    if (!cofre.trancado(arquivo)) {
+      await this._restaura(arquivo);
+      return true;
+    }
+    const aberto = path.join(this.base, "copia-aberta.zip");
+    try {
+      const sal = cofre.salDe(arquivo);
+      const guardada = this.cfg.copiaSenha;
+      if (guardada?.sal === sal.toString("hex")) await cofre.destranca(arquivo, aberto, Buffer.from(guardada.chave, "hex"));
+      else if (!pede) throw new Error("Esta cópia tem senha. Use o menu Voltar uma cópia de segurança.");
+      else {
+        for (let erro; ; ) {
+          const senha = await pede(erro);
+          if (!senha) return false;
+          const chave = await cofre.chaveDe(senha, sal);
+          try {
+            await cofre.destranca(arquivo, aberto, chave);
+            // computador novo: as próximas cópias continuam com a mesma senha
+            if (!guardada) this.cfg = { ...this.cfg, copiaSenha: { sal: sal.toString("hex"), chave: chave.toString("hex") } };
+            break;
+          } catch (e) {
+            if (!e.senhaErrada) throw e;
+            erro = e.message;
+          }
+        }
+      }
+      await this._restaura(aberto);
+      return true;
+    } finally {
+      fs.rmSync(aberto, { force: true });
+    }
+  }
+  async senhaCopia(senha) {
+    await this.copiando?.catch(() => {});
+    this.cfg = { ...this.cfg, copiaSenha: senha ? await cofre.novaSenha(senha) : undefined };
+  }
+  async _restaura(zip) {
     const novo = path.join(this.base, "restaurando");
     fs.rmSync(novo, { recursive: true, force: true });
     fs.mkdirSync(novo, { recursive: true });
@@ -278,7 +327,7 @@ async function copia(de, para, aceita, rel = "") {
 
 // Guarda as 14 cópias mais novas.
 function limpa(dir) {
-  const l = fs.readdirSync(dir).filter((f) => /^hotel-\d.*\.zip$/.test(f)).sort().reverse();
+  const l = fs.readdirSync(dir).filter((f) => /^hotel-\d.*\.(zip|shm)$/.test(f)).sort().reverse();
   for (const f of l.slice(14)) fs.rmSync(path.join(dir, f), { force: true });
 }
 

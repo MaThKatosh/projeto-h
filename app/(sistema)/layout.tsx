@@ -27,6 +27,7 @@ function navFor(role: Parameters<typeof can>[0], tr: TFunction, requests: number
     ...(can(role, "housekeeping.view") ? [{ href: "/governanca", label: tr("Governança"), icon: "🧹", group: "Quartos" }] : []),
     ...(can(role, "maintenance.view") ? [{ href: "/manutencao", label: tr("Manutenção"), icon: "🔧", group: "Quartos" }] : []),
     ...(can(role, "finance.view") ? [{ href: "/financeiro", label: tr("Financeiro"), icon: "💳", group: "Gestão" }] : []),
+    ...(can(role, "cash.use") ? [{ href: "/caixa", label: tr("Caixa"), icon: "💵", group: "Gestão" }] : []),
     ...(can(role, "restaurant.use") ? [{ href: "/restaurante", label: tr("Restaurante"), icon: "🍽", group: "Restaurante" }] : []),
     ...(can(role, "kitchen.view") ? [{ href: "/cozinha", label: tr("Cozinha"), icon: "👨‍🍳", group: "Restaurante" }] : []),
     ...(can(role, "minibar.post") ? [{ href: "/frigobar", label: tr("Frigobar"), icon: "🧃", group: "Restaurante" }] : []),
