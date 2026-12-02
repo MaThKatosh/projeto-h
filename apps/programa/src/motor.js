@@ -60,7 +60,7 @@ class Motor {
     if (this.copiaMotor && !fs.existsSync(path.dirname(this.bin))) {
       const tmp = path.join(this.base, "motor-tmp");
       fs.rmSync(tmp, { recursive: true, force: true });
-      copia(this.banco, tmp, () => true);
+      await copia(this.banco, tmp, () => true);
       fs.renameSync(tmp, path.dirname(this.bin));
     }
   }
@@ -186,11 +186,11 @@ class Motor {
     const c = await this.conecta("postgres");
     try {
       await c.query("SELECT pg_backup_start('copia', true)");
-      copia(this.data, tmp, (rel) => !/^postmaster\.(pid|opts)$|^pg_wal[\\/]|^pg_replslot[\\/]|pgsql_tmp/.test(rel));
+      await copia(this.data, tmp, (rel) => !/^postmaster\.(pid|opts)$|^pg_wal[\\/]|^pg_replslot[\\/]|pgsql_tmp/.test(rel));
       const { rows } = await c.query("SELECT * FROM pg_backup_stop(false)");
       fs.writeFileSync(path.join(tmp, "backup_label"), rows[0].labelfile);
       if (rows[0].spcmapfile) fs.writeFileSync(path.join(tmp, "tablespace_map"), rows[0].spcmapfile);
-      copia(path.join(this.data, "pg_wal"), path.join(tmp, "pg_wal"), () => true);
+      await copia(path.join(this.data, "pg_wal"), path.join(tmp, "pg_wal"), () => true);
       for (const d of ["pg_replslot", "pg_wal/archive_status", "pg_wal/summaries"]) fs.mkdirSync(path.join(tmp, d), { recursive: true });
     } finally {
       await c.end();
@@ -202,7 +202,14 @@ class Motor {
     fs.rmSync(tmp, { recursive: true, force: true });
     const extra = this.cfg.copiaExtra;
     if (extra) {
-      try { fs.mkdirSync(extra, { recursive: true }); fs.copyFileSync(zip, path.join(extra, path.basename(zip))); limpa(extra); } catch (e) { this.log("cópia extra falhou", e); }
+      try {
+        await fs.promises.mkdir(extra, { recursive: true });
+        await fs.promises.copyFile(zip, path.join(extra, path.basename(zip)));
+        limpa(extra);
+      } catch (e) {
+        this.log("cópia extra falhou", e);
+        this.aviso?.(`Não consegui gravar a segunda cópia em ${extra}. Confira se o disco está ligado.`);
+      }
     }
     limpa(this.backups);
     return zip;
@@ -256,15 +263,15 @@ class Motor {
   }
 }
 
-function copia(de, para, aceita, rel = "") {
-  fs.mkdirSync(path.join(para, rel), { recursive: true });
-  for (const e of fs.readdirSync(path.join(de, rel), { withFileTypes: true })) {
+async function copia(de, para, aceita, rel = "") {
+  await fs.promises.mkdir(path.join(para, rel), { recursive: true });
+  for (const e of await fs.promises.readdir(path.join(de, rel), { withFileTypes: true })) {
     const r = path.join(rel, e.name);
     if (!aceita(e.isDirectory() ? r + path.sep : r)) continue;
-    if (e.isDirectory()) copia(de, para, aceita, r);
+    if (e.isDirectory()) await copia(de, para, aceita, r);
     else {
       // arquivo que sumiu no meio da cópia é normal (o banco refaz pelo registro)
-      try { fs.copyFileSync(path.join(de, r), path.join(para, r)); } catch (err) { if (err.code !== "ENOENT") throw err; }
+      try { await fs.promises.copyFile(path.join(de, r), path.join(para, r)); } catch (err) { if (err.code !== "ENOENT") throw err; }
     }
   }
 }

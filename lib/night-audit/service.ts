@@ -5,6 +5,7 @@ import { can } from "@/lib/permissions";
 import { addDays, formatDate, fromDateStr, localToday, toDateStr, type DateStr } from "@/lib/dates";
 import { formatBRL } from "@/lib/money";
 import { getBusinessDate } from "@/lib/hotel-date";
+import { lockFolio } from "@/lib/locks";
 import { entryLockedBy, postNights, previewNights, reverseRaw } from "@/lib/folio/service";
 
 // ================================================================
@@ -41,13 +42,7 @@ export async function auditChecklist(db: Db) {
   ]);
 
   // Prévia do que a auditoria vai lançar (noite de hoje + atrasadas).
-  let nights = 0;
-  let total = 0;
-  for (const r of inHouse) {
-    const p = await previewNights(db, r.id, addDays(today, 1));
-    nights += p.nights.length;
-    total += p.total;
-  }
+  const { nights, total } = await previewNights(db, inHouse.map((r) => r.id), addDays(today, 1));
 
   const next = addDays(today, 1);
   const tooEarly = next > addDays(localToday(), 1);
@@ -205,6 +200,10 @@ export async function undoLastAudit(db: Db, actor: SessionUser, reason: unknown)
   if (toDateStr(run.nextDate) !== today) {
     return { ok: false, error: "A data do sistema já mudou depois desta auditoria; ela não pode mais ser desfeita por aqui." };
   }
+
+  // Trava as contas ANTES de conferir: ninguém estorna ou fatura no meio.
+  const folios = await db.folioEntry.findMany({ where: { auditRunId: run.id }, distinct: ["reservationId"], select: { reservationId: true }, orderBy: { reservationId: "asc" } });
+  for (const f of folios) await lockFolio(db, f.reservationId);
 
   const entries = await db.folioEntry.findMany({
     where: { auditRunId: run.id, reversalOfId: null, reversedAt: null },

@@ -38,6 +38,22 @@ function hub(): Hub {
   return globalForHub.hotelHub;
 }
 
+// Insiste até o banco voltar e avisa as telas para pegarem o que perderam.
+function retryListening() {
+  setTimeout(async () => {
+    const h = hub();
+    if (h.emitter.listenerCount("event") === 0) return;
+    try {
+      await ensureListening();
+      for (const type of ["rooms.changed", "housekeeping.changed", "maintenance.changed", "reservations.changed", "restaurant.changed", "requests.changed"] as const) {
+        h.emitter.emit("event", { type } satisfies HotelEvent);
+      }
+    } catch {
+      retryListening();
+    }
+  }, 3000);
+}
+
 // Abre (uma vez) a conexão que fica escutando o banco. Se cair, tenta
 // de novo em 3 s; as telas também se reconectam sozinhas.
 function ensureListening(): Promise<void> {
@@ -49,10 +65,9 @@ function ensureListening(): Promise<void> {
     const restart = () => {
       h.ready = null;
       client.removeAllListeners();
+      client.on("error", () => {}); // erro tardio da conexão morta não derruba o sistema
       client.end().catch(() => {});
-      setTimeout(() => {
-        if (h.emitter.listenerCount("event") > 0) ensureListening().catch(() => {});
-      }, 3000);
+      retryListening();
     };
     client.on("error", restart);
     client.on("end", restart);

@@ -5,7 +5,7 @@ navegador, Docker nem internet. Código em `apps/programa`.
 
 ## Instalar
 
-1. Abra `SHM-Hotel-Instalador-1.2.1.exe` no computador que vai ficar sempre ligado.
+1. Abra `SHM-Hotel-Instalador-1.2.2.exe` no computador que vai ficar sempre ligado.
 2. O Windows avisa que não conhece o programa (ele não tem assinatura paga). Clique em
    **Mais informações** e em **Executar assim mesmo**.
 3. Escolha **Computador principal** e crie a senha do usuário `admin`.

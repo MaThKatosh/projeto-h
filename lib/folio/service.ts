@@ -125,28 +125,27 @@ function toView(e: EntryRow): FolioEntryView {
 }
 
 // Noites com diária ativa (lançada e não estornada).
-function postedNights(entries: EntryRow[]): Set<DateStr> {
+function postedNights(entries: Pick<EntryRow, "category" | "nightDate" | "reversalOfId" | "reversedAt">[]): Set<DateStr> {
   return new Set(
     entries.filter((e) => e.category === "DIARIA" && e.nightDate && !e.reversalOfId && !e.reversedAt).map((e) => toDateStr(e.nightDate!))
   );
 }
 
+const staySelect = {
+  id: true,
+  number: true,
+  status: true,
+  checkIn: true,
+  checkOut: true,
+  dailyCents: true,
+  chargeIss: true,
+  issBasisPoints: true,
+  issIncluded: true,
+  vehicles: { select: { plate: true, enteredAt: true, exitedAt: true, enteredDay: true, exitedDay: true } },
+} as const;
+
 async function stayInfo(db: Db, reservationId: string) {
-  return db.reservation.findUnique({
-    where: { id: reservationId },
-    select: {
-      id: true,
-      number: true,
-      status: true,
-      checkIn: true,
-      checkOut: true,
-      dailyCents: true,
-      chargeIss: true,
-      issBasisPoints: true,
-      issIncluded: true,
-      vehicles: { select: { plate: true, enteredAt: true, exitedAt: true, enteredDay: true, exitedDay: true } },
-    },
-  });
+  return db.reservation.findUnique({ where: { id: reservationId }, select: staySelect });
 }
 
 type Stay = NonNullable<Awaited<ReturnType<typeof stayInfo>>>;
@@ -208,11 +207,22 @@ export async function getFolio(db: Db, reservationId: string): Promise<FolioView
 // "until" (exclusive). Usado na recepção, no check-out e, na Fase 6,
 // pela auditoria noturna. actor null = sistema.
 // O que seria lançado até "until", sem gravar nada (prévia da auditoria).
-export async function previewNights(db: Db, reservationId: string, until: DateStr) {
-  const [stay, rows, parkingDaily] = await Promise.all([stayInfo(db, reservationId), loadEntries(db, reservationId), getParkingDailyCents(db)]);
-  if (!stay || stay.status !== "HOSPEDADA") return { nights: [] as DateStr[], total: 0 };
-  const nights = nightsToPost(toDateStr(stay.checkIn), until, postedNights(rows));
-  const total = nights.flatMap((n) => nightCharges(stay, n, parkingDaily)).reduce((s, c) => s + c.amountCents, 0);
+export async function previewNights(db: Db, reservationIds: string[], until: DateStr) {
+  const [stays, rows, parkingDaily] = await Promise.all([
+    db.reservation.findMany({ where: { id: { in: reservationIds }, status: "HOSPEDADA" }, select: staySelect }),
+    db.folioEntry.findMany({
+      where: { reservationId: { in: reservationIds }, category: "DIARIA" },
+      select: { reservationId: true, category: true, nightDate: true, reversalOfId: true, reversedAt: true },
+    }),
+    getParkingDailyCents(db),
+  ]);
+  let nights = 0;
+  let total = 0;
+  for (const stay of stays) {
+    const list = nightsToPost(toDateStr(stay.checkIn), until, postedNights(rows.filter((r) => r.reservationId === stay.id)));
+    nights += list.length;
+    total += list.flatMap((n) => nightCharges(stay, n, parkingDaily)).reduce((t, c) => t + c.amountCents, 0);
+  }
   return { nights, total };
 }
 

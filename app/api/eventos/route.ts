@@ -77,6 +77,7 @@ export async function GET(request: Request) {
       cleanup = close;
 
       request.signal.addEventListener("abort", close);
+      if (request.signal.aborted) return close(); // saiu antes de terminar de abrir
       send(`retry: 3000\nevent: ready\ndata: {}\n\n`);
     },
     cancel() {

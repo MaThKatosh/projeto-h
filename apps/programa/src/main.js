@@ -26,6 +26,13 @@ const log = (...a) => {
   } catch { /* sem registro */ }
 };
 const motor = new Motor({ base, recursos, servidor, log, versao });
+// Cópia que falha precisa aparecer (no máximo um aviso a cada 12 horas).
+let avisouCopia = 0;
+motor.aviso = (texto) => {
+  if (Date.now() - avisouCopia < 12 * 3600e3) return;
+  avisouCopia = Date.now();
+  mensagem({ type: "warning", title: "Cópia de segurança", message: texto });
+};
 const atualizador = new Atualizador({ base, instalada, log });
 
 const escolha = () => { try { return JSON.parse(fs.readFileSync(escolhaFile, "utf8")); } catch { return null; } };
@@ -174,7 +181,10 @@ function avisaFalha() {
 function rotinaBackup() {
   clearInterval(rotina);
   const roda = () => {
-    if (principal() && Date.now() - motor.ultimoBackup() > 20 * 3600e3) motor.backup().catch((e) => log("cópia falhou", e));
+    if (principal() && Date.now() - motor.ultimoBackup() > 20 * 3600e3) motor.backup().catch((e) => {
+      log("cópia falhou", e);
+      motor.aviso("Não consegui fazer a cópia de segurança de hoje. Confira o espaço no disco.");
+    });
   };
   setTimeout(roda, 60e3);
   rotina = setInterval(roda, 3600e3);

@@ -21,7 +21,9 @@ export function databaseUrl(): string {
 
 export function getDb(): PrismaClient {
   globalForPrisma.prisma ??= new PrismaClient({
-    adapter: new PrismaPg({ connectionString: databaseUrl() }),
+    // Hora de pico: espera a vez em vez de dar erro (padrão: 10 conexões e 2 s).
+    adapter: new PrismaPg({ connectionString: databaseUrl(), max: 20 }),
+    transactionOptions: { maxWait: 10_000, timeout: 20_000 },
   });
   return globalForPrisma.prisma;
 }

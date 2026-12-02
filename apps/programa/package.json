@@ -2,7 +2,7 @@
   "name": "sistema-do-hotel",
   "productName": "SHM Hotel",
   "private": true,
-  "version": "1.2.1",
+  "version": "1.2.2",
   "description": "SHM Hotel: Sistema Hoteleiro Multiplataforma",
   "author": "SHM Hotel",
   "main": "src/boot.js",
